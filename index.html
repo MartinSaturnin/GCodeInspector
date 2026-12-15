@@ -51,8 +51,8 @@ function draw(){
  let key=$('mode').value,isR=rkeys.includes(key),[lo,hi]=range(key),maxLayer=+$('layer').value,limit=Math.ceil(model.segments.length*(+$('progress').value/100)),budget=0,eligible=[];
  for(let i=0;i<limit;i++){let s=model.segments[i];if(s.layer>maxLayer||($('single').checked&&s.layer!==maxLayer)||(!s.print&&!$('travel').checked))continue;eligible.push(s)}
  let stride=budget?Math.max(1,Math.ceil(eligible.length/budget)):1;
- for(let i=0;i<eligible.length;i++){let s=eligible[i];if(s.layer!==maxLayer&&i%stride)continue;let a=proj(s.a),b=proj(s.b);projected.push({a,b,s,depth:(a[2]+b[2])/2})}
- projected.sort((a,b)=>a.depth-b.depth);let shade=$('shading').checked;ctx.lineCap='round';
+ for(let i=0;i<eligible.length;i++){let s=eligible[i];if(s.layer!==maxLayer&&i%stride)continue;let a=proj(s.a),b=proj(s.b);projected.push({a,b,s,depth:(a[2]+b[2])/2,zz:Math.round((s.a[2]+s.b[2])*500)})}
+ let zdir=pitch>=0?1:-1;projected.sort((a,b)=>(a.zz-b.zz)*zdir||a.depth-b.depth);let shade=$('shading').checked;ctx.lineCap='round';
  function stroke(a,b,width,color){ctx.lineWidth=width;ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}
  for(let {a,b,s} of projected){let width=s.print?Math.max(.7,Math.min(18,scale*.42)):.65,base=!s.print?'#727c9066':isR?'#465061':key==='type'?typeColors[s.type]:color(s[key],lo,hi);
  if(s===selected){stroke(a,b,width+3,'#ffffff');stroke(a,b,width,base);continue}
