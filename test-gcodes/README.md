@@ -117,6 +117,11 @@ Mikro kostička, vypadávací kotouč a koule jsou na desce jen jednou, proto ne
   Retraction Length a Heat Load. Najetím na stupnici heatmapy se zvětší a zvýrazní na modelu všechna
   místa s hodnotou pod kurzorem (klik = zamknout).
 
+### Test guide v Inspectoru
+Po načtení testu s vlastním návodem se u názvu souboru objeví tlačítko **📋 Test guide**. Otevře anglický
+návod se schématem, tabulkami číslo → hodnota a postupem čtení. Klik na hodnotu zvýrazní místo na modelu.
+Návody jsou v `guides/<číslo testu>.md` (zatím jen `98.md`); stejným souborem lze doplnit další test.
+
 ## Poznámky
 - Odhad časů v hlavičce (`;TIME:`) nezapočítává zrychlení, reálně počítejte s +20–40 %.
 - Soubory obsahují `;LAYER:` a `;TYPE:` komentáře, takže jdou zobrazit v náhledu Cura / PrusaSlicer G-code vieweru.

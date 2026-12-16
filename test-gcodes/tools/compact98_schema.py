@@ -1,10 +1,49 @@
 #!/usr/bin/env python3
 """Schematic of the 98 compact test (50x50 mm): which element is which test and value.
-Writes ../98_compact_test_schema.png. Needs matplotlib."""
+Writes ../98_compact_test_schema.png (Czech) and ../98_compact_test_schema_en.png (English,
+used by the Inspector test guide). Needs matplotlib.  Usage: compact98_schema.py [cs|en|all]"""
 import os
+import subprocess
+import sys
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import matplotlib.text
+
+LANG = sys.argv[1] if len(sys.argv) > 1 else 'all'
+if LANG == 'all':
+    for lg in ('cs', 'en'):
+        subprocess.run([sys.executable, os.path.abspath(__file__), lg], check=True)
+    sys.exit(0)
+EN = {
+    '98 compact test – co je který prvek': '98 compact test – which element is which',
+    'Půdorys (pohled shora) – deska přesně 50×50 mm': 'Top view – plate exactly 50 × 50 mm',
+    'Pohled zepředu – teplotní věž\n(segmenty po 3 mm, číslo zespodu)': 'Front view – temperature tower\n(3 mm segments, numbered from the bottom)',
+    '2 špičky – heat load\n(ref. teplota: PLA 205, PETG 195 °C)': '2 spikes – heat load\n(reference temp: PLA 205, PETG 195 °C)',
+    'FLOW (M221) – čísla 1–6 na proužku vpředu': 'FLOW (M221) – numbers 1–6 on the front strip',
+    'MOSTY\n(přemostění)': 'BRIDGES',
+    'RETRAKCE [mm] – přejezd A↔B': 'RETRACTION [mm] – travel A↔B',
+    'RYCHLOST TISKU': 'PRINT SPEED',
+    'TEPLOTNÍ\nVĚŽ 10×10': 'TEMPERATURE\nTOWER 10×10',
+    'deska 1 mm': 'plate 1 mm',
+    'kotouč\nØ6,0': 'disc\nØ6.0',
+    'koule Ø10\n1 perimetr\nvrstva 0,1': 'sphere Ø10\n1 perimeter\nlayer 0.1',
+    'koule': 'sphere',
+    'mikro kostička\n0,5×0,5×0,5 mm\n1 perimetr': 'micro cube\n0.5×0.5×0.5 mm\n1 perimeter',
+    'nízké testy\nZ 1–9 mm': 'low tests\nZ 1–9 mm',
+    'podstavec\n(ref. teplota)': 'pedestal\n(ref. temp)',
+    'vpředu\n(−Y)': 'front\n(−Y)',
+    'vypadávací test\nmezera 0,2 mm': 'fall-out test\ngap 0.2 mm',
+    'čisticí věž 5×5\n(retrakce při\nkaždém přejezdu)': 'wipe tower 5×5\n(retraction on\nevery visit)',
+    'čisticí\nvěž': 'wipe\ntower',
+    'čísla na přední stěně': 'numbers on the front face',
+    '← 50,0 mm (změřte posuvkou X i Y) →': '← 50.0 mm (measure X and Y with a caliper) →',
+    'Číslo vítězného prvku najděte v tabulce v test-gcodes/README.md. Retrakce: Bowden i Direct mají stejné hodnoty, ostatní přejezdy mají výchozí retrakci.':
+        'Look up the number of the best element in the test guide table. Retraction: same values for Bowden and Direct; other travel uses the default retraction.',
+}
+if LANG == 'en':
+    _set = matplotlib.text.Text.set_text
+    matplotlib.text.Text.set_text = lambda self, t: _set(self, EN.get(t, t) if isinstance(t, str) else t)
 from matplotlib.patches import Rectangle, Circle, Polygon
 
 plt.rcParams['font.family'] = 'DejaVu Sans'
@@ -109,4 +148,4 @@ af.set_title('Pohled zepředu – teplotní věž\n(segmenty po 3 mm, číslo ze
 fig.suptitle('98 compact test – co je který prvek', fontsize=18, fontweight='bold', y=.985)
 fig.text(.02, .015, 'Číslo vítězného prvku najděte v tabulce v test-gcodes/README.md. '
          'Retrakce: Bowden i Direct mají stejné hodnoty, ostatní přejezdy mají výchozí retrakci.', fontsize=10, color='#444')
-fig.savefig(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '98_compact_test_schema.png'), dpi=110)
+fig.savefig(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '98_compact_test_schema.png' if LANG == 'cs' else '98_compact_test_schema_en.png'), dpi=110)
