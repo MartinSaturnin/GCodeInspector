@@ -67,8 +67,9 @@ Výchozí rychlosti PLA: vnější stěna 30, vnitřní 45, výplň 60, skin 40,
 - Deska s otvory → Hole Horizontal Expansion (měřte kalibrem / vrtáky), kostka → rozměrová přesnost XY a horní plocha.
 - Teplota se v kombinovaném testu nemění (ovlivnila by vše) – nejdřív udělejte 01.
 
-### 98_COMPACT_30x30_all_tests – vše na jedné desce 30×30 mm (~35–45 min, ~1,4 m)
-Generuje `compact30_gen.py` (bez závislostí). Jedna základní deska přesně 30×30×1 mm, na ní:
+### 98 compact test (`98_COMPACT_30x30_all_tests`) – vše na jedné desce (~35–45 min, ~1,4 m)
+Generuje `compact30_gen.py` (bez závislostí). Jedna základní deska 30×33×1 mm (testovací plocha 30×30
++ 3 mm proužek vpředu pro čísla), na ní:
 ```
   vzadu   R-B  o  o  o  o  o  o      [ TEPLOTNÍ VĚŽ 10×7 mm ]
                (retrakce, pár = A↔B)   230 dole → 180 nahoře
@@ -94,8 +95,20 @@ Generuje `compact30_gen.py` (bez závislostí). Jedna základní deska přesně 
   Na 18 mm dráze stroj s nízkým zrychlením 150 mm/s nemusí dosáhnout – hodnotí se, kde se stěna kazí.
 - **Detaily**: kostičky (hrana = výška) a polokoule (průměr) 0,8 / 1,2 / 1,5 mm – nejmenší čitelný detail.
 - Min. layer time 10 s (min. 10 mm/s) se uplatní jen na věži a špičkách, rychlostní test neovlivní.
-- Čísla nejsou vytištěná (na 30 mm nejsou čitelná) – pořadí vždy zleva doprava / zepředu dozadu podle mapy.
-  V GCodeInspectoru je vidět každá hodnota v heatmapách Nozzle Temperature, Flow Override, Print Speed,
+- **Čísla na výtisku**: každý prvek má vystouplé číslo 1…n (sedmisegmentové, 0,4 mm nad deskou,
+  na věži vystouplé z přední stěny). Pořadí je vždy zleva doprava / zepředu dozadu / u věže zespodu.
+
+#### Legenda – číslo → hodnota
+| Test | Kde je číslo | 1 | 2 | 3 | 4 | 5 | 6 | Co je „dobré“ |
+|---|---|---|---|---|---|---|---|---|
+| Flow (M221) | proužek vpředu pod čtverečky | 80 % | 90 % | 100 % | 110 % | 120 % | 130 % | horní plocha zavřená bez mezer, bez přetečení a hřebínků na hranách |
+| Rychlost tisku | vpravo vedle každé stěny, zepředu dozadu | 30 | 50 | 70 | 100 | 150 mm/s | – | nejvyšší číslo, kde stěna nemá vlnky, díry ani posunuté vrstvy |
+| Detaily | mezi řadou koulí (vpředu) a kostiček (vzadu) | 0,8 | 1,2 | 1,5 mm | – | – | – | nejmenší číslo, kde je kostička hranatá a koule kulatá |
+| Retrakce | mezi přední a zadní řadou sloupků | 0,1 | 0,5 | 1 | 2 | 4 | 6 mm | nejmenší číslo bez vlásků mezi sloupky páru (bez děr a cvakání extruderu) |
+| Teplota (věž) | na přední stěně segmentu, zespodu | 230 | 220 | 210 | 200 | 190 | 180 °C | segment s nejhladší stěnou, ostrým převisem a bez vlásků; pevné spojení vrstev |
+
+Číslo vítězného prvku z každého řádku přepište podle tabulky do nastavení sliceru.
+- V GCodeInspectoru je vidět každá hodnota v heatmapách Nozzle Temperature, Flow Override, Print Speed,
   Retraction Length a Heat Load.
 
 ## Poznámky
