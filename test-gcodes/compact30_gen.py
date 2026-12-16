@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Compact 30x30 mm calibration plate - G-code generator (no slicer, no dependencies).
 
-One shared base plate exactly 30 x 30 x 1 mm carries every test:
+One shared base plate 30 x 33 x 1 mm (30x30 test area + 3 mm front label strip)
+carries every test. Raised numbers 1..n (0.4 mm) mark each element ("98 compact test"):
+flow 1-6 on the front strip, speed 1-5 right of each wall, details 1-3 between
+spheres and cubes, retraction 1-6 between the pillar rows, tower segments 1-6
+(from the bottom) raised on the tower front face.
 
   pohled shora (vpredu = dole, -Y)
   y=30 +-----------------------------------------------+
@@ -39,6 +43,9 @@ W = 0.45             # line width
 W0 = 0.50            # first layer line width
 BASE_LAYERS = 5      # 1.0 mm base plate
 PLATE = 30.0
+PLATE_Y0 = -3.0      # front label strip (flow numbers) in front of the 30x30 test area
+GW, GH = 1.4, 2.4    # digit size (7-segment strokes), mm
+LABEL_LAYERS = 2     # raised digits 0.4 mm above the plate
 
 MATERIALS = {
     # ref = temperature for base, small tests and spikes (Marty's Chiron PETG tower: 190-195 C)
@@ -79,6 +86,54 @@ class Rect:
 
     def poly(self):
         return self.loop()[:-1]
+
+
+DIGIT_PATHS = {
+    1: [[(.5, 0), (.5, 1)]],
+    2: [[(0, 1), (1, 1), (1, .5), (0, .5), (0, 0), (1, 0)]],
+    3: [[(0, 1), (1, 1), (1, 0), (0, 0)], [(0, .5), (1, .5)]],
+    4: [[(0, 1), (0, .5), (1, .5)], [(1, 1), (1, 0)]],
+    5: [[(1, 1), (0, 1), (0, .5), (1, .5), (1, 0), (0, 0)]],
+    6: [[(1, 1), (0, 1), (0, 0), (1, 0), (1, .5), (0, .5)]],
+}
+# 7-segment strokes for digits standing on the tower front face (u across X, v up Z)
+SEG7 = {'a': ((0, 1), (1, 1)), 'b': ((1, 1), (1, .5)), 'c': ((1, .5), (1, 0)), 'd': ((0, 0), (1, 0)),
+        'e': ((0, 0), (0, .5)), 'f': ((0, .5), (0, 1)), 'g': ((0, .5), (1, .5))}
+SEG7_DIGITS = {1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc'}
+
+
+class Stroke:
+    """Open polylines (raised digit strokes)."""
+
+    def __init__(self, lines):
+        self.lines = lines
+
+
+def digit_stroke(n, x0, y0, w=GW, h=GH):
+    return Stroke([[(x0 + u * w, y0 + v * h) for u, v in pl] for pl in DIGIT_PATHS[n]])
+
+
+def seg7_slice(n, v, w, h, line=0.5):
+    """X intervals (in 0..w) of digit n cut at height v (0..h), strokes `line` wide."""
+    iv = []
+    for sname in SEG7_DIGITS[n]:
+        (u1, v1), (u2, v2) = SEG7[sname]
+        if v1 == v2:                               # horizontal stroke, ~2 layers thick
+            if abs(v - v1 * h) <= line / 2 + 1e-6 or (v1 == 0 and v < line) or (v1 == 1 and v > h - line):
+                iv.append((0, w))
+        else:                                      # vertical stroke
+            lo, hi = min(v1, v2) * h, max(v1, v2) * h
+            if lo - 1e-6 <= v <= hi + 1e-6:
+                u = u1 * w
+                iv.append((max(0, u - line / 2), min(w, u + line / 2)) if 0 < u < w else ((0, line) if u <= 0 else (w - line, w)))
+    iv.sort()
+    out = []
+    for a, b in iv:
+        if out and a <= out[-1][1] + 0.05:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
 
 
 class Circ:
@@ -160,7 +215,7 @@ def build_objects():
     objs = []
     zb = BASE_LAYERS * LH
     # base plate 30x30 exactly
-    objs.append(Obj('base plate 30x30', 0, zb, lambda z: [(Rect(0, 0, PLATE, PLATE), 'solid')]))
+    objs.append(Obj('base plate', 0, zb, lambda z: [(Rect(0, PLATE_Y0, PLATE, PLATE), 'solid')]))
 
     # flow squares, front row
     for i, f in enumerate(FLOWS):
@@ -194,6 +249,19 @@ def build_objects():
             return [(Circ(cx, 12.0, rr), 'walls:9')] if rr > 0.2 else []
         objs.append(Obj(f'sphere {d}', zb, zb + r + LH / 2, sph, label=f'hemisphere d{d} mm'))
 
+    # raised number labels 1..n, read from the front (-Y), printed on the plate top
+    lab = []
+    for i in range(len(FLOWS)):                       # flow 1..6 in the front strip
+        lab.append(digit_stroke(i + 1, 0.6 + i * 4.85 + 2.0 - GW / 2, PLATE_Y0 + 0.3))
+    for i in range(len(SPEEDS)):                      # speed 1..5 right of each wall
+        lab.append(digit_stroke(i + 1, 19.1, 6.0 + i * 3.0 - 0.1, w=1.2))
+    for i in range(len(DETAILS)):                     # detail 1..3 between spheres and cubes
+        lab.append(digit_stroke(i + 1, 21.5 + i * 3.3 - 0.4, 13.9))
+    for k in range(len(RETRACTS)):                    # retraction 1..6 between pillars A and B
+        lab.append(digit_stroke(k + 1, 1.6 + k * 3.0 - GW / 2, 23.8))
+    objs.append(Obj('number labels', zb, zb + LABEL_LAYERS * LH, lambda z, lab=lab: [(st, 'stroke') for st in lab],
+                    label='number labels'))
+
     # retraction pairs: front pillar A (y 21.6) and rear pillar B (y 28.4), 5.2 mm clear travel,
     # printed in a snake so the A<->B travel of pair k is the only one that uses retraction k
     for k, r in enumerate(RETRACTS):
@@ -220,7 +288,13 @@ def build_objects():
         if k < 2:
             return [(Rect(tx0 + 0.8, ty0 + 0.8, tx1 - 0.8, ty1 - 0.8), 'solid')]
         grow = (k - 1) * LH               # 45 deg: 0.2 mm per 0.2 mm layer
-        return [(Rect(max(tx0, tx0 + 2.6 - grow), ty0, tx1, ty1), 'solid')]
+        shapes = [(Rect(max(tx0, tx0 + 2.6 - grow), ty0, tx1, ty1), 'solid')]
+        # segment number 1..6 standing out 0.7 mm from the front face (layers 2..13 of the segment)
+        if 2 <= k <= 13:
+            v = (k - 2 + 0.5) * LH
+            for a, b in seg7_slice(li // SEG_LAYERS + 1, v, 1.6, (12 - 1) * LH):
+                shapes.append((Rect(26.2 + a, ty0 - 0.7, 26.2 + b, ty0 + 0.05), 'walls:1'))
+        return shapes
     objs.append(Obj('temperature tower', tz0, tz0 + tower_h, tower, label='temperature tower'))
 
     # two heat-load spikes on top of the tower
@@ -281,6 +355,10 @@ def layer_paths(obj, z_local, layer, first):
     w = W0 if first else W
     paths = []
     for shape, mode in obj.shapes(z_local):
+        if mode == 'stroke':
+            for pl in shape.lines:
+                paths.append(('WALL-OUTER', pl))
+            continue
         if mode == 'solid':
             loop = shape.inset(w / 2)
             if not loop:
@@ -417,7 +495,8 @@ def generate(mat_name, ext_name, ox, oy):
         f';Layer height: {LH:.2f}',
         f';Generated with compact30_gen.py (no slicer) - {mat_name}, {ext_name} extruder',
         f';Test: 98_COMPACT_30x30_{mat_name}_{ext_name}',
-        '; One 30x30x1 mm base plate, all tests on it (top view, front = -Y):',
+        '; One 30x33x1 mm base plate (30x30 tests + 3 mm front label strip), top view, front = -Y:',
+        '; raised numbers 1..n mark each element left->right / front->back / tower bottom->top',
         f'; front row flow squares 4x4 mm, left->right {FLOWS} % (M221)',
         f'; speed walls 18 mm, front->back {SPEEDS} mm/s',
         f'; rear left: 6 pillar pairs, retraction left->right {RETRACTS} mm (travel A<->B only)',
@@ -461,7 +540,7 @@ def main():
     ap.add_argument('--out', default=os.path.dirname(os.path.abspath(__file__)))
     ap.add_argument('--bed-center', nargs=2, type=float, default=[110, 110])
     a = ap.parse_args()
-    ox, oy = a.bed_center[0] - PLATE / 2, a.bed_center[1] - PLATE / 2
+    ox, oy = a.bed_center[0] - PLATE / 2, a.bed_center[1] - (PLATE_Y0 + PLATE) / 2
     for m in MATERIALS:
         for e in EXTRUDERS:
             g, t = generate(m, e, ox, oy)
