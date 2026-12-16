@@ -30,7 +30,7 @@ Výchozí rychlosti PLA: vnější stěna 30, vnitřní 45, výplň 60, skin 40,
 
 | # | Soubor | Cura parametr | Stupnice | Co hodnotit |
 |---|---|---|---|---|
-| 00a | Build_Plate_Leveling_First_Layer | (vyrovnání / Z-offset, Initial Layer Height) | 5 čtverců 30×30 | Stejná výška a „hladký“ povrch ve všech rozích |
+| 00a | Build_Plate_Leveling_Ender3Pro_220x220 / _Chiron_400x400 | (vyrovnání / Z-offset, Initial Layer Height) | 1 vrstva přes celou desku (190 / 350 mm) | Ladí se **za chodu**: pořadí 1–4 rohová L (vpředu vlevo, vpravo, vzadu vpravo, vlevo), 5–8 čtveřice čar po úhlopříčkách, 9 kříž uprostřed, 10–13 čáry u okrajů (vpředu, vlevo, vpravo, vzadu). Během tisku dotáhněte šroub u právě tištěné části, až jsou čáry ploché, lehce rozmáčknuté a dotýkají se. Generuje `bedlevel_gen.py` |
 | 00b | E-Steps_Extrude_100mm | firmware `M92 E…` + `M500` | 100 mm @ 1 mm/s | Označte filament 120 mm nad vstupem extruderu; nové E = staré × 100 / (120 − zbytek) |
 | 01 | Printing_Temperature | **Printing Temperature** | PLA 230→190, PETG 260→220, segment 7 mm | Lesk, vrstvení, 45° převis (vlevo), 10mm most (vpravo), stringing; zlomte věž v segmentech – pevnost |
 | 02 | Flow | **Flow** | 85–115 % | Otevřená krabička 2 stěny: změřte stěnu, cíl **0,90 mm**; spodní vnitřní plocha bez mezer a bez „vlnění“ |
