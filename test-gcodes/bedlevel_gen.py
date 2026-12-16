@@ -4,7 +4,7 @@
 One 0.2 mm layer over almost the whole bed. Elements are printed in this order, so the
 bed screws can be tuned while the print runs (each corner is finished before the next starts):
 
-  4 L ------------------------------- L 3        1-4  solid L corner marks (CCW from front left)
+  4 L ------------------------------- L 3        1-4  L corner marks (CCW from front left), one serpentine line each
      \\\\         13 = = = =          ////          5-8  4 parallel single lines on each diagonal,
       7 \\\\                       //// 6                 from the corner toward the centre
    11 ||       \\\\     ////       || 12          9    solid X in the centre
@@ -142,19 +142,23 @@ def solid(poly, angle):
 def pattern(S):
     """Elements 1..13 in print order on an S x S square (origin front left). Returns [(name, paths)]."""
     c = S / 2
-    arm, aw = 0.16 * S, 0.05 * S                  # L corner arm length / width
+    arm, lw = 0.16 * S, 0.025 * S                 # L corner arm length / arm width
     gap = max(2.0, 0.013 * S)                     # spacing of the parallel test lines
     els = []
 
     def corner(x, y, sx, sy):
-        # L with its corner at (x, y), arms pointing +sx (along X) and +sy (along Y)
-        xs = sorted((x, x + sx * arm))
-        ys = sorted((y, y + sy * aw))
-        a = rect(xs[0], ys[0], xs[1], ys[1])
-        xs2 = sorted((x, x + sx * aw))
-        ys2 = sorted((y + sy * aw, y + sy * arm))
-        b = rect(xs2[0], ys2[0], xs2[1], ys2[1])
-        return solid(a, math.pi / 4) + solid(b, -math.pi / 4)
+        # L with its corner at (x, y), arms pointing +sx (along X) and +sy (along Y), printed as one
+        # continuous serpentine of L-shaped lines parallel to the outer edges (outermost first,
+        # U-turns at the arm tips), so each corner is a single uninterrupted extrusion
+        n = max(3, round(lw / W))
+        pts = []
+        for i in range(n):
+            o = W / 2 + i * W
+            a = (x + sx * arm, y + sy * o)
+            cc = (x + sx * o, y + sy * o)
+            b = (x + sx * o, y + sy * arm)
+            pts += [a, cc, b] if i % 2 == 0 else [b, cc, a]
+        return [('WALL-OUTER', pts)]
 
     els.append(('1 corner front left', corner(0, 0, 1, 1)))
     els.append(('2 corner front right', corner(S, 0, -1, 1)))
