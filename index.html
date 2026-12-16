@@ -80,7 +80,7 @@ function draw(){
  if(hl&&hl.key!==key){hl=null;hlPin=false}let H=hl,hlN=0,hlMatch=v=>v!=null&&(key==='type'?v===H.v:Math.abs(v-H.v)<=H.tol);let zdir=pitch>=0?1:-1;projected.sort((a,b)=>(a.zz-b.zz)*zdir||a.depth-b.depth);let shade=$('shading').checked;ctx.lineCap='round';
  function stroke(a,b,width,color){ctx.lineWidth=width;ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}
  for(let {a,b,s} of projected){let width=s.print?Math.max(.7,Math.min(18,scale*.42)):.65,base=!s.print?'#727c9066':isR?'#465061':key==='type'?typeColors[s.type]:color(s[key],lo,hi);
- if(H&&s.print&&!isR){if(!hlMatch(s[key])){stroke(a,b,width,'rgba(70,78,94,.32)');continue}hlN++;stroke(a,b,width+2.5,'#ffffff')}
+ if(H&&s.print&&!isR){if(!hlMatch(s[key]))base='#4f5665';else{hlN++;stroke(a,b,width+2.5,'#ffffff')}}
  if(s===selected){stroke(a,b,width+3,'#ffffff');stroke(a,b,width,base);continue}
  stroke(a,b,width,base);
  if(shade&&s.print&&width>1){let dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(len>0){let nx=-dy/len,ny=dx/len;if(nx+ny>0){nx=-nx;ny=-ny}let shift=width*.27;stroke([a[0]-nx*shift,a[1]-ny*shift],[b[0]-nx*shift,b[1]-ny*shift],width*.46,'rgba(0,0,0,.45)');stroke([a[0]+nx*shift*1.05,a[1]+ny*shift*1.05],[b[0]+nx*shift*1.05,b[1]+ny*shift*1.05],width*.24,'rgba(255,255,255,.34)')}}
