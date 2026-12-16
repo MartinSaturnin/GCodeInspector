@@ -67,36 +67,37 @@ Výchozí rychlosti PLA: vnější stěna 30, vnitřní 45, výplň 60, skin 40,
 - Deska s otvory → Hole Horizontal Expansion (měřte kalibrem / vrtáky), kostka → rozměrová přesnost XY a horní plocha.
 - Teplota se v kombinovaném testu nemění (ovlivnila by vše) – nejdřív udělejte 01.
 
-### 98 compact test (`98_COMPACT_30x30_all_tests`) – vše na jedné desce (~35–45 min, ~1,4 m)
-Generuje `compact30_gen.py` (bez závislostí). Jedna základní deska 30×33×1 mm (testovací plocha 30×30
-+ 3 mm proužek vpředu pro čísla), na ní:
+### 98 compact test (`98_COMPACT_50x50_all_tests`) – vše na jedné desce 50×50 mm (~55–60 min, ~3 m)
+Generuje `compact98_gen.py` (bez závislostí), schéma `tools/compact98_schema.py`. Základní deska je
+**přesně 50,0 × 50,0 × 1 mm** (vpředu 3,5 mm proužek s čísly) a slouží zároveň jako **rozměrový test**:
+změřte posuvkou X i Y (a teplotní věž 10,0 × 10,0 mm). Odchylka ukazuje kalibraci kroků / smrštění.
 
 ![98 compact test – schéma prvků a čísel](98_compact_test_schema.png)
 
-```
-  vzadu   R-B  o  o  o  o  o  o      [ TEPLOTNÍ VĚŽ 10×7 mm ]
-               (retrakce, pár = A↔B)   230 dole → 180 nahoře
-          R-A  o  o  o  o  o  o        + 2 špičky heat load
-              .1 .5  1  2  4  6 mm
-          ══ S 150 mm/s ══════         kostky .8 1.2 1.5
-          ══ S 100 ═══════════
-          ══ S 70  ═══════════         koule  .8 1.2 1.5 (napůl zapuštěné)
-          ══ S 50  ═══════════
-          ══ S 30  ═══════════
-  vpředu  [80][90][100][110][120][130] flow %
-```
 - Teplota je jedna pro celou trysku, proto je test rozdělený **po výšce**: deska a všechny nízké testy
-  (Z 1–6 mm) se tisknou referenční teplotou (PLA 205 °C, PETG 195 °C podle věže na Chironu),
+  (Z 1–9 mm) se tisknou referenční teplotou (PLA 205 °C, PETG 195 °C podle věže na Chironu),
   nad nimi pokračuje už jen věž: 6 segmentů po 3 mm 230→180 °C (M104), každý segment má drážku
   (rozhraní) a 45° převis vlevo. Na vrcholu věže jsou **dvě špičky** (kužely Ø4,4 × 8 mm) zpět na
   referenční teplotě – tisknou se samotné, takže vrstva je krátká a ukáže přehřívání (heat load).
-- **Retrakce**: 6 párů sloupků Ø2 mm, mezi předním a zadním sloupkem 5,2 mm volného přejezdu. Daná
+- **Čisticí věž** 5×5 mm (2 stěny) vedle teplotní věže, od desky až pod špičky. Každý přejezd mezi
+  věžemi má výchozí retrakci, takže vlásky mezi věžemi ukazují retrakci při každé teplotě, a krátké
+  vrstvy věže se prodlouží. Končí pod špičkami, aby heat-load test zůstal „sám“. Prodlouží tisk jen
+  o ~1–2 min (~0,1 m filamentu), protože na věži stejně platí minimální čas vrstvy.
+- **Retrakce**: 6 párů sloupků Ø2 mm, mezi předním a zadním sloupkem 5 mm volného přejezdu. Daná
   délka retrakce platí jen pro přejezd uvnitř páru; přejezdy mezi páry mají výchozí retrakci
   (Bowden 3 mm, Direct 0,8 mm). Hodnotí se vlásky mezi sloupky páru.
-- **Flow**: čtverečky 4×4×1,2 mm s plnou horní plochou, `M221 S80…130` jen pro daný čtverec.
-- **Print speed**: duté obdélníky 18×2,2×4 mm (2 stěny), celý obdélník tištěný danou rychlostí.
-  Na 18 mm dráze stroj s nízkým zrychlením 150 mm/s nemusí dosáhnout – hodnotí se, kde se stěna kazí.
-- **Detaily**: kostičky (hrana = výška) a polokoule (průměr) 0,8 / 1,2 / 1,5 mm – nejmenší čitelný detail.
+- **Flow**: čtverečky 5×5×1,2 mm s plnou horní plochou, `M221 S80…130` jen pro daný čtverec.
+- **Print speed**: duté obdélníky 22×2,2×4 mm (2 stěny), celý obdélník tištěný danou rychlostí.
+- **Detaily** (vpravo):
+  - **Mosty** 4 / 8 / 12 mm: sloupky 2×3 mm, výška 3 mm, první vrstva paluby jsou čáry napříč mezerou
+    (`;TYPE:BRIDGE`, 20 mm/s PLA, 15 mm/s PETG). Hodnotí se prověšení spodní strany.
+  - **Mikro kostička** 0,5 × 0,5 × 0,5 mm, přesně 1 perimetr, vrstvy 0,1 mm – vytiskne se vůbec?
+  - **Vypadávací test**: prstenec Ø10 mm s otvorem Ø6,4 a uvnitř kotouč Ø6,0, výška 3 mm, mezera
+    **0,2 mm** na stranu (běžný standard pro print-in-place). Dobrý výsledek = kotouč jde po tisku
+    vytlačit prstem (bez nástroje), nedrží na spodní vrstvě (sloní noha).
+  - **Koule Ø10 mm, jediný perimetr** („vase“), dole seříznutá o 2 mm, tištěná ve vrstvách **0,1 mm**
+    (dvě podvrstvy v každé vrstvě 0,2 mm – nejdřív koule na Z−0,1, pak vše na Z). Nahoře se postupně
+    uzavírá: ukazuje, jak velký převis tenká stěna zvládne, než se uzavření rozpadne.
 - Min. layer time 10 s (min. 10 mm/s) se uplatní jen na věži a špičkách, rychlostní test neovlivní.
 - **Čísla na výtisku**: každý prvek má vystouplé číslo 1…n (sedmisegmentové, 0,4 mm nad deskou,
   na věži vystouplé z přední stěny). Pořadí je vždy zleva doprava / zepředu dozadu / u věže zespodu.
@@ -106,13 +107,15 @@ Generuje `compact30_gen.py` (bez závislostí). Jedna základní deska 30×33×1
 |---|---|---|---|---|---|---|---|---|
 | Flow (M221) | proužek vpředu pod čtverečky | 80 % | 90 % | 100 % | 110 % | 120 % | 130 % | horní plocha zavřená bez mezer, bez přetečení a hřebínků na hranách |
 | Rychlost tisku | vpravo vedle každé stěny, zepředu dozadu | 30 | 50 | 70 | 100 | 150 mm/s | – | nejvyšší číslo, kde stěna nemá vlnky, díry ani posunuté vrstvy |
-| Detaily | mezi řadou koulí (vpředu) a kostiček (vzadu) | 0,8 | 1,2 | 1,5 mm | – | – | – | nejmenší číslo, kde je kostička hranatá a koule kulatá |
+| Mosty | vlevo od každého mostu, zepředu dozadu | 4 | 8 | 12 mm | – | – | – | nejdelší most s rovnou spodní stranou (bez prověšených čar) |
 | Retrakce | mezi přední a zadní řadou sloupků | 0,1 | 0,5 | 1 | 2 | 4 | 6 mm | nejmenší číslo bez vlásků mezi sloupky páru (bez děr a cvakání extruderu) |
 | Teplota (věž) | na přední stěně segmentu, zespodu | 230 | 220 | 210 | 200 | 190 | 180 °C | segment s nejhladší stěnou, ostrým převisem a bez vlásků; pevné spojení vrstev |
 
+Mikro kostička, vypadávací kotouč a koule jsou na desce jen jednou, proto nemají číslo.
 Číslo vítězného prvku z každého řádku přepište podle tabulky do nastavení sliceru.
 - V GCodeInspectoru je vidět každá hodnota v heatmapách Nozzle Temperature, Flow Override, Print Speed,
-  Retraction Length a Heat Load.
+  Retraction Length a Heat Load. Najetím na stupnici heatmapy se zvětší a zvýrazní na modelu všechna
+  místa s hodnotou pod kurzorem (klik = zamknout).
 
 ## Poznámky
 - Odhad časů v hlavičce (`;TIME:`) nezapočítává zrychlení, reálně počítejte s +20–40 %.
