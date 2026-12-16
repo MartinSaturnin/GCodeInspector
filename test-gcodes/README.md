@@ -67,6 +67,37 @@ Výchozí rychlosti PLA: vnější stěna 30, vnitřní 45, výplň 60, skin 40,
 - Deska s otvory → Hole Horizontal Expansion (měřte kalibrem / vrtáky), kostka → rozměrová přesnost XY a horní plocha.
 - Teplota se v kombinovaném testu nemění (ovlivnila by vše) – nejdřív udělejte 01.
 
+### 98_COMPACT_30x30_all_tests – vše na jedné desce 30×30 mm (~35–45 min, ~1,4 m)
+Generuje `compact30_gen.py` (bez závislostí). Jedna základní deska přesně 30×30×1 mm, na ní:
+```
+  vzadu   R-B  o  o  o  o  o  o      [ TEPLOTNÍ VĚŽ 10×7 mm ]
+               (retrakce, pár = A↔B)   230 dole → 180 nahoře
+          R-A  o  o  o  o  o  o        + 2 špičky heat load
+              .1 .5  1  2  4  6 mm
+          ══ S 150 mm/s ══════         kostky .8 1.2 1.5
+          ══ S 100 ═══════════
+          ══ S 70  ═══════════         koule  .8 1.2 1.5 (napůl zapuštěné)
+          ══ S 50  ═══════════
+          ══ S 30  ═══════════
+  vpředu  [80][90][100][110][120][130] flow %
+```
+- Teplota je jedna pro celou trysku, proto je test rozdělený **po výšce**: deska a všechny nízké testy
+  (Z 1–6 mm) se tisknou referenční teplotou (PLA 205 °C, PETG 195 °C podle věže na Chironu),
+  nad nimi pokračuje už jen věž: 6 segmentů po 3 mm 230→180 °C (M104), každý segment má drážku
+  (rozhraní) a 45° převis vlevo. Na vrcholu věže jsou **dvě špičky** (kužely Ø4,4 × 8 mm) zpět na
+  referenční teplotě – tisknou se samotné, takže vrstva je krátká a ukáže přehřívání (heat load).
+- **Retrakce**: 6 párů sloupků Ø2 mm, mezi předním a zadním sloupkem 5,2 mm volného přejezdu. Daná
+  délka retrakce platí jen pro přejezd uvnitř páru; přejezdy mezi páry mají výchozí retrakci
+  (Bowden 3 mm, Direct 0,8 mm). Hodnotí se vlásky mezi sloupky páru.
+- **Flow**: čtverečky 4×4×1,2 mm s plnou horní plochou, `M221 S80…130` jen pro daný čtverec.
+- **Print speed**: duté obdélníky 18×2,2×4 mm (2 stěny), celý obdélník tištěný danou rychlostí.
+  Na 18 mm dráze stroj s nízkým zrychlením 150 mm/s nemusí dosáhnout – hodnotí se, kde se stěna kazí.
+- **Detaily**: kostičky (hrana = výška) a polokoule (průměr) 0,8 / 1,2 / 1,5 mm – nejmenší čitelný detail.
+- Min. layer time 10 s (min. 10 mm/s) se uplatní jen na věži a špičkách, rychlostní test neovlivní.
+- Čísla nejsou vytištěná (na 30 mm nejsou čitelná) – pořadí vždy zleva doprava / zepředu dozadu podle mapy.
+  V GCodeInspectoru je vidět každá hodnota v heatmapách Nozzle Temperature, Flow Override, Print Speed,
+  Retraction Length a Heat Load.
+
 ## Poznámky
 - Odhad časů v hlavičce (`;TIME:`) nezapočítává zrychlení, reálně počítejte s +20–40 %.
 - Soubory obsahují `;LAYER:` a `;TYPE:` komentáře, takže jdou zobrazit v náhledu Cura / PrusaSlicer G-code vieweru.
