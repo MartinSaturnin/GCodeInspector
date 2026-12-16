@@ -70,6 +70,9 @@ Výchozí rychlosti PLA: vnější stěna 30, vnitřní 45, výplň 60, skin 40,
 ### 98 compact test (`98_COMPACT_30x30_all_tests`) – vše na jedné desce (~35–45 min, ~1,4 m)
 Generuje `compact30_gen.py` (bez závislostí). Jedna základní deska 30×33×1 mm (testovací plocha 30×30
 + 3 mm proužek vpředu pro čísla), na ní:
+
+![98 compact test – schéma prvků a čísel](98_compact_test_schema.png)
+
 ```
   vzadu   R-B  o  o  o  o  o  o      [ TEPLOTNÍ VĚŽ 10×7 mm ]
                (retrakce, pár = A↔B)   230 dole → 180 nahoře
