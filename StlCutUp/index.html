@@ -19,15 +19,15 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
 .row{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}.note{font-size:12px;color:#aab5c7;margin-top:8px;line-height:1.45}.note b{color:#ffd34d}
 button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;font-weight:600}
 #pieces{margin-top:8px;display:grid;gap:3px;max-height:40vh;overflow:auto}.pc{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:center;background:#16202f;border:1px solid #2f3f57;border-radius:7px;padding:4px 6px 4px 8px;font-size:12px;cursor:default}.pc.hl{border-color:#ffd34d;background:#2a2a1d}.pc i{width:12px;height:12px;border-radius:3px;display:block}.pc b{font-weight:600}.pc small{display:block;font-size:11px}.pc button{padding:2px 8px;font-size:12px}
-.warn{color:#ff9a7a}
+.warn{color:#ff9a7a}.sub{font-size:12px;font-weight:600;margin:12px 0 6px;padding-top:10px;border-top:1px solid #303a4b}.step2{display:flex}.step2 button{padding:4px 9px}.step2 button:first-child{border-radius:6px 0 0 6px}.step2 button:last-child{border-radius:0 6px 6px 0;border-left:0}.grid.g2{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.grid.g2 label{color:#aab5c7}.pc.pin i{background:#e8ecf2!important;border-radius:2px;transform:rotate(45deg) scale(.8)}
 @media(max-width:780px){body{display:block;height:auto}main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid #303541}#view{height:55vh;flex:none}#fileBox{max-width:100%;order:3;flex-basis:100%}}
 </style>
 <header><div><h1>StlCutUp</h1><small>Split STL models into printable blocks · local, no uploads · <a href="../">G-code Inspector</a></small></div>
 <div id="fileBox" hidden><small>Model</small><div id="fileName"></div></div>
 <div id="drop" tabindex="0" role="button">Drop an STL here or click to open</div><input id="file" type="file" accept=".stl" hidden><button id="demo">Load demo</button></header>
 <main><section>
-<div class="toolbar"><div class="seg" id="viewMode"><button data-v="whole" class="on" title="The model in one piece with the cutting grid">Whole</button><button data-v="cut" title="Cut into blocks, blocks moved apart">Cut (exploded)</button></div>
-<label title="How far the blocks move apart in the cut view, as a share of the block size">Spread <input id="gap" type="range" min="0" max="100" value="50"><output id="gapOut">50%</output></label>
+<div class="toolbar"><div class="seg" id="viewMode"><button data-v="whole" class="on" title="The model in one piece with the cut grid">Whole</button><button data-v="cut" title="Cut into blocks, blocks moved apart">CutUp</button></div>
+<label id="spreadBox" hidden title="How far the blocks move apart in the CutUp view, as a share of the block size">Spread <input id="gap" type="range" min="0" max="100" value="50"><output id="gapOut">50%</output></label>
 <label><input id="showGrid" type="checkbox" checked> Grid</label><label><input id="showBed" type="checkbox" checked> Bed</label>
 <button id="vIso">Isometric</button><button id="vTop">Top</button><button id="vFront">Front</button><button id="vFit">Fit</button></div>
 <div id="view"><canvas id="c"></canvas><div id="empty">Drop an STL file to begin<br><small>or load the demo model</small></div><div id="busy" hidden>Cutting…</div><div id="info"></div></div>
@@ -41,16 +41,27 @@ button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;f
 <div class="row"><label><input id="lock" type="checkbox" checked> Keep proportions</label><button id="scaleReset" style="margin-left:auto">100 %</button></div>
 <div class="chips" id="scaleChips"></div><div class="note" id="modelNote"></div></div>
 
-<div class="card"><h2>Blocks</h2>
+<div class="card"><h2>Cut grid</h2>
 <div class="grid g4"><span></span><span class="hd">Max block (<span class="uLbl">mm</span>)</span><span class="hd">Count</span><span class="hd">Block</span>
 <span class="ax x">X</span><span class="num"><input id="mx0" type="number" step="any" min="0"></span><span class="step"><button data-ax="0" data-d="-1">−</button><output id="n0">3</output><button data-ax="0" data-d="1">+</button></span><span class="muted" id="bk0"></span>
 <span class="ax y">Y</span><span class="num"><input id="mx1" type="number" step="any" min="0"></span><span class="step"><button data-ax="1" data-d="-1">−</button><output id="n1">3</output><button data-ax="1" data-d="1">+</button></span><span class="muted" id="bk1"></span>
 <span class="ax z">Z</span><span class="num"><input id="mx2" type="number" step="any" min="0"></span><span class="step"><button data-ax="2" data-d="-1">−</button><output id="n2">3</output><button data-ax="2" data-d="1">+</button></span><span class="muted" id="bk2"></span></div>
 <div class="chips" id="presets"></div>
-<div class="note">The model is split into equal blocks; each is at most the max block size. Every cut is closed with a flat face, so each block is a solid of its own.</div></div>
+<div class="sub">Grid offset <span class="muted">(moves the cuts against the model)</span></div>
+<div class="grid"><span class="ax x">X</span><span class="num"><input id="of0" type="number" step="any" value="0"><span class="uLbl">mm</span></span><span class="step2"><button data-of="0" data-d="-1">−</button><button data-of="0" data-d="1">+</button></span>
+<span class="ax y">Y</span><span class="num"><input id="of1" type="number" step="any" value="0"><span class="uLbl">mm</span></span><span class="step2"><button data-of="1" data-d="-1">−</button><button data-of="1" data-d="1">+</button></span>
+<span class="ax z">Z</span><span class="num"><input id="of2" type="number" step="any" value="0"><span class="uLbl">mm</span></span><span class="step2"><button data-of="2" data-d="-1">−</button><button data-of="2" data-d="1">+</button></span></div>
+<div class="row"><span class="muted">Step</span><span class="num" style="width:90px"><input id="ofStep" type="number" step="any" min="0" value="5"><span class="uLbl">mm</span></span><button id="ofReset" style="margin-left:auto" title="Grid starts at the model corner again">Reset offset</button></div>
+<div class="sub">Joint at the cut faces</div>
+<div class="row"><select id="joint" style="flex:1"><option value="flat">Flat (plain cut)</option><option value="octa">Octahedron pin (glue-in)</option></select></div>
+<div id="octaBox" hidden><div class="grid g2"><label for="jSize">Pin size (square edge)</label><span class="num"><input id="jSize" type="number" step="any" min="1" value="10"><span>mm</span></span>
+<label for="jGap" title="The pin is made smaller than the pocket by this amount, so it slides in with room for glue">Clearance (pin smaller by)</label><span class="num"><input id="jGap" type="number" step="any" min="0" value="1"><span>mm</span></span>
+<label for="jSpace" title="Distance between pins on a larger cut face">Pin spacing</label><span class="num"><input id="jSpace" type="number" step="any" min="5" value="40"><span>mm</span></span></div>
+<div class="note">Both mating faces get a square pyramid pocket (half an octahedron, depth = size/√2). The separate octahedron pin is glued into both. Pins are only placed where the whole pocket fits in solid material, at least 2 mm from the edge and from other cuts.</div></div>
+<div class="note" id="gridNote">The model is split into equal blocks; each is at most the max block size. Every cut is closed with a flat face, so each block is a solid of its own.</div></div>
 
 <div class="card"><h2>Pieces <span id="pcCount" class="muted" style="font-weight:400;font-size:12px"></span></h2>
-<div id="pcNote" class="note">Switch to <b>Cut</b> to cut the model.</div><div id="pieces"></div>
+<div id="pcNote" class="note">Switch to <b>CutUp</b> to cut the model.</div><div id="pieces"></div>
 <button class="wide" id="zipBtn" disabled>⬇ Download all as ZIP</button></div>
 </aside></main>
 <script type="importmap">{"imports":{"three":"./three-bundle.min.js"}}</script>
@@ -61,7 +72,7 @@ import { cutGrid } from './cutter.js';
 const $ = id => document.getElementById(id);
 const AX = ['X', 'Y', 'Z'];
 const PRESETS = [['3 × 3 × 3', null, [3, 3, 3]], ['3 × 3 × 1', null, [3, 3, 1]], ['2 × 2 × 2', null, [2, 2, 2]], ['Ender-3 Pro bed', [220, 220, 250]], ['Chiron bed', [400, 400, 450]]];
-const S = { name: '', base: null /* Float32Array, min corner at 0 */, baseSize: [0, 0, 0], scale: [1, 1, 1], unit: 'mm', max: [0, 0, 0], view: 'whole', pieces: null, cutKey: '', jobId: 0 };
+const S = { name: '', base: null /* Float32Array, min corner at 0 */, baseSize: [0, 0, 0], scale: [1, 1, 1], unit: 'mm', max: [0, 0, 0], view: 'whole', pieces: null, pins: [], cutKey: '', jobId: 0, off: [0, 0, 0] };
 const uf = () => S.unit === 'cm' ? 10 : 1;
 const size = () => S.baseSize.map((v, i) => v * S.scale[i]);
 const counts = () => size().map((s, i) => S.max[i] > 0 ? Math.max(1, Math.ceil(s / S.max[i] - 1e-9)) : 1);
@@ -96,7 +107,7 @@ function hueColor(i) { return new THREE.Color().setHSL((i * 0.618034) % 1, .55, 
 
 function buildBed() {
   bed.clear(); axesHelper.clear(); if (!S.base) return;
-  const sz = size(), n = counts(), g = spreadTarget, pitch = sz.map((s, i) => s / n[i]);
+  const sz = size(), n = cells(), g = spreadTarget, pitch = pitches();
   const w = Math.max(sz[0] + (n[0] - 1) * pitch[0] * g, sz[1] + (n[1] - 1) * pitch[1] * g) * 1.3 + 20;
   const step = w > 1500 ? 100 : w > 300 ? 50 : 10, half = Math.ceil(w / 2 / step) * step;
   const grid = new THREE.GridHelper(half * 2, half * 2 / step, 0x3d4658, 0x262c38); grid.rotation.x = Math.PI / 2; grid.position.z = -0.01; bed.add(grid);
@@ -106,7 +117,7 @@ function buildBed() {
 }
 function center() { const sz = size(); world.position.set(-sz[0] / 2, -sz[1] / 2, 0); }
 function fitView(dir) {
-  const sz = size(), n = counts(), g = spreadTarget, pitch = sz.map((s, i) => s / n[i]);
+  const sz = size(), n = cells(), g = spreadTarget, pitch = pitches();
   const ext = sz.map((s, i) => s + (n[i] - 1) * pitch[i] * g), r = Math.hypot(...ext) / 2 || 50;
   const target = new THREE.Vector3(0, 0, ext[2] / 2), d = (dir || camera.position.clone().sub(controls.target)).clone().normalize();
   const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05;
@@ -117,7 +128,19 @@ const ISO = new THREE.Vector3(1, -1.25, .9), TOP = new THREE.Vector3(0, -0.0001,
 // ---------- geometry helpers ----------
 function scaledSoup() { const b = S.base, out = new Float32Array(b.length), [sx, sy, sz] = S.scale; for (let i = 0; i < b.length; i += 3) { out[i] = b[i] * sx; out[i + 1] = b[i + 1] * sy; out[i + 2] = b[i + 2] * sz; } return out; }
 function geomOf(soup) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(soup, 3)); g.computeVertexNormals(); g.computeBoundingBox(); return g; }
-function planes() { const sz = size(), n = counts(); return sz.map((s, i) => { const p = []; for (let k = 1; k < n[i]; k++) p.push(s * k / n[i]); return p; }); }
+// Cut planes per axis: equal pitch (≤ max block), shifted by the grid offset; slivers under 0.5 mm are skipped
+function planes() {
+  const sz = size(), n = counts();
+  return sz.map((s, i) => {
+    const pitch = s / n[i]; let o = ((S.off[i] % pitch) + pitch) % pitch; const p = [];
+    if (o < 0.5 || pitch - o < 0.5) o = pitch;
+    for (let x = o; x < s - 0.5; x += pitch) if (x > 0.5) p.push(x);
+    return p;
+  });
+}
+const cells = () => planes().map(p => p.length + 1);
+const pitches = () => size().map((s, i) => s / counts()[i]);
+const jointCfg = () => $('joint').value === 'octa' ? { type: 'octa', a: Math.max(1, +$('jSize').value || 10), gap: Math.max(0, +$('jGap').value || 0), spacing: Math.max(5, +$('jSpace').value || 40), margin: 2 } : null;
 
 function rebuildWhole() {
   modelGroup.clear(); if (wholeMesh) wholeMesh.geometry.dispose();
@@ -126,7 +149,7 @@ function rebuildWhole() {
 }
 function rebuildGrid() {
   gridGroup.clear(); if (!S.base) return;
-  const sz = size(), n = counts(), pts = [], pl = sz.map((s, i) => { const a = []; for (let k = 0; k <= n[i]; k++) a.push(s * k / n[i]); return a; });
+  const sz = size(), pts = [], pl = planes().map((p, i) => [0, ...p, sz[i]]);
   for (const y of pl[1]) for (const z of pl[2]) pts.push(0, y, z, sz[0], y, z);
   for (const x of pl[0]) for (const z of pl[2]) pts.push(x, 0, z, x, sz[1], z);
   for (const x of pl[0]) for (const y of pl[1]) pts.push(x, y, 0, x, y, sz[2]);
@@ -141,11 +164,16 @@ function rebuildGrid() {
   gridGroup.renderOrder = 2;
 }
 function placePieces() {
-  if (!S.pieces) return; const sz = size(), n = counts(), pitch = sz.map((s, i) => s / n[i]);
+  if (!S.pieces) return; const n = cells(), pitch = pitches();
   const shift = [0, 1].map(i => (n[i] - 1) * pitch[i] * spread / 2);
-  for (const m of piecesGroup.children) { const idx = m.userData.idx; m.position.set(idx[0] * pitch[0] * spread - shift[0], idx[1] * pitch[1] * spread - shift[1], idx[2] * pitch[2] * spread); }
+  const offOf = idx => [idx[0] * pitch[0] * spread - shift[0], idx[1] * pitch[1] * spread - shift[1], idx[2] * pitch[2] * spread];
+  for (const m of piecesGroup.children) {
+    if (m.userData.pin) { const a = offOf(m.userData.na), b = offOf(m.userData.pa), c = m.userData.c; m.position.set(c[0] + (a[0] + b[0]) / 2, c[1] + (a[1] + b[1]) / 2, c[2] + (a[2] + b[2]) / 2); continue; }
+    const o = offOf(m.userData.idx); m.position.set(o[0], o[1], o[2]);
+  }
 }
 function showMode() {
+  $('spreadBox').hidden = S.view !== 'cut';
   const cut = S.view === 'cut' && S.pieces && S.cutKey === key();
   modelGroup.visible = !cut; piecesGroup.visible = !!cut;
   gridGroup.visible = $('showGrid').checked && !cut;
@@ -156,22 +184,47 @@ function showMode() {
 // ---------- cutting (web worker, fallback in-page) ----------
 let worker = null;
 try { worker = new Worker(new URL('./cutter.js', import.meta.url), { type: 'module' }); worker.onerror = () => { worker = null; }; } catch (e) { worker = null; }
-const key = () => [S.name, S.scale.join(','), counts().join(',')].join('|');
+const key = () => JSON.stringify([S.name, S.scale, planes(), jointCfg()]);
 let cutTimer = 0;
 function scheduleCut() { clearTimeout(cutTimer); cutTimer = setTimeout(runCut, 250); }
 function runCut() {
   if (!S.base || S.view !== 'cut') return; const k = key(); if (S.pieces && S.cutKey === k) { showMode(); return; }
-  const id = ++S.jobId, soup = scaledSoup(), P = planes(); $('busy').hidden = false; $('busy').textContent = 'Cutting…'; status('Cutting into ' + counts().join(' × ') + ' blocks…');
+  const id = ++S.jobId, soup = scaledSoup(), P = planes(), J = jointCfg(); $('busy').hidden = false; $('busy').textContent = 'Cutting…'; status('Cutting into ' + cells().join(' × ') + ' blocks' + (J ? ' with octahedron pins' : '') + '…');
   const t0 = performance.now();
-  const done = r => { if (id !== S.jobId) return; $('busy').hidden = true; if (r.error) { status('Cut failed: ' + r.error); return; } setPieces(r.pieces, r.open, k, performance.now() - t0); };
+  const done = r => { if (id !== S.jobId) return; $('busy').hidden = true; if (r.error) { status('Cut failed: ' + r.error); return; } setPieces(r.pieces, r.open, k, performance.now() - t0, r.pins || [], J, P); };
   if (worker) {
     worker.onmessage = e => { const d = e.data; if (d.id !== id) return; if (d.progress != null) { $('busy').textContent = 'Cutting… ' + Math.round(d.progress * 100) + ' %'; return; } done(d); };
-    worker.postMessage({ id, soup, planes: P }, [soup.buffer]);
-  } else setTimeout(() => { try { done(cutGrid(soup, P)); } catch (e) { done({ error: e.message }); } }, 10);
+    worker.postMessage({ id, soup, planes: P, joint: J }, [soup.buffer]);
+  } else setTimeout(() => { try { done(cutGrid(soup, P, null, J)); } catch (e) { done({ error: e.message }); } }, 10);
 }
 function pieceName(idx) { return `${S.name || 'model'}_X${idx[0] + 1}_Y${idx[1] + 1}_Z${idx[2] + 1}`; }
-function setPieces(pieces, open, k, ms) {
+// Octahedron pin (edge e): equator square axis-aligned in the cut plane, like the pockets
+function pinGeometry(e, axis) {
+  const g = new THREE.OctahedronGeometry(e / Math.SQRT2, 0); g.rotateZ(Math.PI / 4); // equator square edges along X/Y, apexes on Z
+  if (axis === 0) g.rotateY(Math.PI / 2); else if (axis === 1) g.rotateX(Math.PI / 2);
+  return g;
+}
+// All pins laid on a triangular face, in a grid, ready to print
+function pinsPlateSoup(n, e) {
+  const g = new THREE.OctahedronGeometry(e / Math.SQRT2, 0).toNonIndexed();
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 0, -1)));
+  g.computeBoundingBox(); const bb = g.boundingBox; g.translate(-bb.min.x, -bb.min.y, -bb.min.z);
+  const one = g.attributes.position.array, cols = Math.ceil(Math.sqrt(n)), step = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y) + 4, out = new Float32Array(one.length * n);
+  for (let k = 0; k < n; k++) { const dx = (k % cols) * step, dy = Math.floor(k / cols) * step; for (let j = 0; j < one.length; j += 3) { out[k * one.length + j] = one[j] + dx; out[k * one.length + j + 1] = one[j + 1] + dy; out[k * one.length + j + 2] = one[j + 2]; } }
+  return out;
+}
+const pinMat = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, roughness: .5, metalness: .05, flatShading: true });
+function setPieces(pieces, open, k, ms, pins, J, P) {
   piecesGroup.children.forEach(m => m.geometry.dispose()); piecesGroup.clear();
+  S.pins = pins; S.pinJoint = J;
+  if (J && pins.length) {
+    const e = Math.max(0.5, J.a - J.gap), geo = [pinGeometry(e, 0), pinGeometry(e, 1), pinGeometry(e, 2)];
+    const cellOf = (c, ax) => { const pl = P[ax]; let i = 0; while (i < pl.length && pl[i] < c) i++; return i; };
+    for (const pin of pins) {
+      const na = [0, 1, 2].map(ax => cellOf(pin.c[ax], ax)), pa = na.slice(); na[pin.axis] = cellOf(pin.c[pin.axis] - 0.05, pin.axis); pa[pin.axis] = na[pin.axis] + 1;
+      const m = new THREE.Mesh(geo[pin.axis], pinMat); m.userData = { pin: true, c: pin.c, na, pa }; piecesGroup.add(m);
+    }
+  }
   pieces.sort((a, b) => a.idx[2] - b.idx[2] || a.idx[1] - b.idx[1] || a.idx[0] - b.idx[0]);
   S.pieces = pieces; S.cutKey = k;
   pieces.forEach((p, i) => {
@@ -179,13 +232,13 @@ function setPieces(pieces, open, k, ms) {
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: p.color, roughness: .6, metalness: .05, flatShading: true })); m.userData = { idx: p.idx, i }; piecesGroup.add(m);
   });
   placePieces(); showMode(); renderList(open);
-  status(`Cut into ${pieces.length} blocks in ${(ms / 1000).toFixed(2)} s` + (open ? ` · ${open} cut outline(s) were open: the STL is probably not watertight` : '.'));
+  status(`Cut into ${pieces.length} blocks` + (J ? `, ${pins.length} pins` : '') + ` in ${(ms / 1000).toFixed(2)} s` + (open ? ` · ${open} cut outline(s) were open: the STL is probably not watertight` : '.'));
   fitSoon();
 }
 let fitT = 0; function fitSoon() { clearTimeout(fitT); fitT = setTimeout(() => { buildBed(); fitView(); }, 30); }
 function renderList(open) {
   const L = $('pieces'); L.innerHTML = '';
-  if (!S.pieces || S.cutKey !== key()) { $('pcNote').innerHTML = S.base ? 'Switch to <b>Cut</b> to cut the model.' : 'Load a model.'; $('pcCount').textContent = ''; $('zipBtn').disabled = true; return; }
+  if (!S.pieces || S.cutKey !== key()) { $('pcNote').innerHTML = S.base ? 'Switch to <b>CutUp</b> to cut the model.' : 'Load a model.'; $('pcCount').textContent = ''; $('zipBtn').disabled = true; return; }
   $('pcCount').textContent = S.pieces.length + ' files';
   $('pcNote').innerHTML = open ? `<span class="warn">${open} cut outline(s) did not close: the STL has holes, check the caps before printing.</span>` : 'Each block is a closed solid. Names give the grid position (X, Y, Z from 1).';
   S.pieces.forEach((p, i) => {
@@ -195,18 +248,25 @@ function renderList(open) {
     r.querySelector('button').onclick = () => download(new Blob([stlBinary(p.soup, p.name)], { type: 'model/stl' }), p.name + '.stl');
     L.appendChild(r);
   });
+  if (S.pinJoint && S.pins.length) {
+    const J = S.pinJoint, e = Math.max(0.5, J.a - J.gap), n = S.pins.length, r = document.createElement('div'); r.className = 'pc pin';
+    r.innerHTML = `<i></i><span><b>Pins × ${n}</b><small>octahedron, edge ${fmt(e, 2)} ${S.unit} (pocket ${fmt(J.a, 2)}), laid flat</small></span><button title="Download all pins as one STL, laid on a face">⬇ STL</button>`;
+    r.querySelector('button').onclick = () => download(new Blob([stlBinary(pinsPlateSoup(n, e), 'pins')], { type: 'model/stl' }), pinsName() + '.stl');
+    L.appendChild(r);
+  } else if (S.pinJoint) { const r = document.createElement('div'); r.className = 'note warn'; r.textContent = 'No pin fits: the cut faces are too small or too thin for this pin size.'; L.appendChild(r); }
   $('zipBtn').disabled = false;
 }
+const pinsName = () => `${S.name || 'model'}_pins_x${S.pins.length}`;
 function setHover(i) {
   if (hover === i) return; hover = i;
-  piecesGroup.children.forEach(m => { const on = m.userData.i === i; m.material.emissive.setHex(on ? 0x5a4a00 : 0); m.material.opacity = i < 0 || on ? 1 : .35; m.material.transparent = i >= 0 && !on; m.material.depthWrite = !(i >= 0 && !on); m.material.needsUpdate = true; });
+  piecesGroup.children.forEach(m => { if (m.userData.pin) return; const on = m.userData.i === i; m.material.emissive.setHex(on ? 0x5a4a00 : 0); m.material.opacity = i < 0 || on ? 1 : .35; m.material.transparent = i >= 0 && !on; m.material.depthWrite = !(i >= 0 && !on); m.material.needsUpdate = true; });
   document.querySelectorAll('.pc').forEach(r => r.classList.toggle('hl', +r.dataset.i === i));
   const p = S.pieces && S.pieces[i]; $('info').textContent = p ? `${p.name} · ${p.size.map(v => fmt(v, 2)).join(' × ')} ${S.unit}` : baseInfo();
 }
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 canvas.addEventListener('pointermove', e => {
   if (!piecesGroup.visible || e.buttons) return; const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
-  ray.setFromCamera(mouse, camera); const hit = ray.intersectObjects(piecesGroup.children, false)[0]; const i = hit ? hit.object.userData.i : -1; setHover(i);
+  ray.setFromCamera(mouse, camera); const hit = ray.intersectObjects(piecesGroup.children, false)[0]; const i = hit && hit.object.userData.i != null ? hit.object.userData.i : -1; setHover(i);
   if (i >= 0) { const row = document.querySelector(`.pc[data-i="${i}"]`); row && row.scrollIntoView({ block: 'nearest' }); }
 });
 canvas.addEventListener('pointerleave', () => piecesGroup.visible && setHover(-1));
@@ -246,7 +306,11 @@ function zip(files) { // store-only ZIP
   return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
 }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-$('zipBtn').onclick = () => { if (!S.pieces) return; download(zip(S.pieces.map(p => ({ name: p.name + '.stl', data: stlBinary(p.soup, p.name) }))), `${S.name || 'model'}_${counts().join('x')}_blocks.zip`); };
+$('zipBtn').onclick = () => {
+  if (!S.pieces) return; const files = S.pieces.map(p => ({ name: p.name + '.stl', data: stlBinary(p.soup, p.name) }));
+  if (S.pinJoint && S.pins.length) files.push({ name: pinsName() + '.stl', data: stlBinary(pinsPlateSoup(S.pins.length, Math.max(0.5, S.pinJoint.a - S.pinJoint.gap)), 'pins') });
+  download(zip(files), `${S.name || 'model'}_${cells().join('x')}_blocks.zip`);
+};
 
 // ---------- loading ----------
 function loadSoup(soup, name) {
@@ -254,7 +318,7 @@ function loadSoup(soup, name) {
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < soup.length; i += 3) for (let k = 0; k < 3; k++) { const v = soup[i + k]; if (v < mn[k]) mn[k] = v; if (v > mx[k]) mx[k] = v; }
   for (let i = 0; i < soup.length; i += 3) for (let k = 0; k < 3; k++) soup[i + k] -= mn[k];
-  S.base = soup; S.baseSize = mx.map((v, k) => v - mn[k]); S.name = name.replace(/\.stl$/i, '').replace(/[^\w.-]+/g, '_'); S.scale = [1, 1, 1]; S.pieces = null; S.cutKey = '';
+  S.base = soup; S.baseSize = mx.map((v, k) => v - mn[k]); S.name = name.replace(/\.stl$/i, '').replace(/[^\w.-]+/g, '_'); S.scale = [1, 1, 1]; S.pieces = null; S.cutKey = ''; S.off = [0, 0, 0];
   S.max = S.baseSize.map(s => s / 3);
   $('fileBox').hidden = false; $('fileName').textContent = name; $('empty').hidden = !!renderer;
   refresh(true); fitView(ISO);
@@ -267,7 +331,7 @@ for (const el of [$('drop'), $('view')]) { el.addEventListener('dragover', e => 
 $('demo').onclick = () => { const g = new THREE.TorusKnotGeometry(55, 20, 240, 36, 2, 3).toNonIndexed(); g.rotateX(Math.PI / 2); loadSoup(new Float32Array(g.attributes.position.array), 'demo_knot.stl'); };
 
 // ---------- UI: size, scale, blocks ----------
-function baseInfo() { if (!S.base) return ''; const sz = size(), n = counts(); return `${sz.map(v => fmt(v)).join(' × ')} ${S.unit} · ${n.join(' × ')} = ${n[0] * n[1] * n[2]} blocks`; }
+function baseInfo() { if (!S.base) return ''; const sz = size(), n = cells(); return `${sz.map(v => fmt(v)).join(' × ')} ${S.unit} · ${n.join(' × ')} = ${n[0] * n[1] * n[2]} blocks`; }
 function refresh(geom) {
   document.querySelectorAll('.uLbl').forEach(e => e.textContent = S.unit);
   const sz = size(), n = counts();
@@ -275,10 +339,13 @@ function refresh(geom) {
     if (document.activeElement !== $('sz' + i)) $('sz' + i).value = S.base ? fmt(sz[i], S.unit === 'cm' ? 4 : 3) : '';
     if (document.activeElement !== $('sp' + i)) $('sp' + i).value = S.base ? +(S.scale[i] * 100).toFixed(4) : '';
     if (document.activeElement !== $('mx' + i)) $('mx' + i).value = S.base ? fmt(S.max[i], S.unit === 'cm' ? 4 : 3) : '';
+    if (document.activeElement !== $('of' + i)) $('of' + i).value = fmt(S.off[i], S.unit === 'cm' ? 4 : 3);
     $('n' + i).textContent = n[i]; $('bk' + i).textContent = S.base ? fmt(sz[i] / n[i], 1) + ' ' + S.unit : '';
   }
   $('modelNote').textContent = S.base ? `Original: ${S.baseSize.map(v => fmt(v)).join(' × ')} ${S.unit} · ${(S.base.length / 9).toLocaleString('en')} triangles` : 'Load an STL model.';
   $('info').textContent = baseInfo();
+  const c = cells(), shifted = S.base && c.some((v, i) => v !== n[i]);
+  $('gridNote').innerHTML = 'The model is split into equal blocks; each is at most the max block size. Every cut is closed with a flat face, so each block is a solid of its own.' + (shifted ? ` <b>The offset adds end blocks: ${c.join(' × ')} = ${c[0] * c[1] * c[2]} blocks.</b>` : '');
   if (geom) rebuildWhole();
   rebuildGrid(); center(); buildBed(); showMode(); renderList(0);
   if (S.view === 'cut') scheduleCut();
@@ -296,6 +363,11 @@ document.querySelectorAll('.step button').forEach(b => b.onclick = () => { if (!
 PRESETS.forEach(([label, mm, n]) => { const b = document.createElement('button'); b.textContent = label; b.title = mm ? `Max block ${mm.join(' × ')} mm` : `${n.join(' × ')} equal blocks`; b.onclick = () => { if (!S.base) return; S.max = mm ? mm.slice() : size().map((s, i) => s / n[i]); refresh(); fitSoon(); }; $('presets').appendChild(b); });
 document.querySelectorAll('#unitSeg button').forEach(b => b.onclick = () => { S.unit = b.dataset.u; document.querySelectorAll('#unitSeg button').forEach(x => x.classList.toggle('on', x === b)); refresh(); if (S.pieces) renderList(0); });
 document.querySelectorAll('#viewMode button').forEach(b => b.onclick = () => { S.view = b.dataset.v; document.querySelectorAll('#viewMode button').forEach(x => x.classList.toggle('on', x === b)); setHover(-1); showMode(); renderList(0); if (S.view === 'cut') runCut(); fitSoon(); });
+for (let i = 0; i < 3; i++) $('of' + i).addEventListener('change', e => { const v = +e.target.value * uf(); if (isFinite(v)) { S.off[i] = v; refresh(); } });
+document.querySelectorAll('.step2 button').forEach(b => b.onclick = () => { if (!S.base) return; const i = +b.dataset.of; S.off[i] += +b.dataset.d * (+$('ofStep').value || 0) * uf(); refresh(); });
+$('ofReset').onclick = () => { S.off = [0, 0, 0]; refresh(); };
+$('joint').onchange = () => { $('octaBox').hidden = $('joint').value !== 'octa'; refresh(); };
+for (const id of ['jSize', 'jGap', 'jSpace']) $(id).addEventListener('change', () => refresh());
 $('gap').oninput = () => { $('gapOut').textContent = $('gap').value + '%'; showMode(); buildBed(); };
 $('gap').onchange = () => fitView();
 $('showGrid').onchange = showMode; $('showBed').onchange = () => { bed.visible = axesHelper.visible = $('showBed').checked; };
