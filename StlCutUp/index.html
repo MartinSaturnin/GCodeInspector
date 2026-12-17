@@ -69,8 +69,9 @@ const fmt = (mm, d) => { const v = mm / uf(); const p = d ?? (S.unit === 'cm' ? 
 const status = t => $('status').textContent = t;
 
 // ---------- three.js scene ----------
-const canvas = $('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+const canvas = $('c'); let renderer = null;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); }
+catch (e) { $('empty').innerHTML = 'WebGL is not available in this browser, so the 3D view is off.<br><small>Loading, scaling, cutting and downloads still work. Enable hardware acceleration to see the model.</small>'; }
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x161a22);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100000); camera.up.set(0, 0, 1);
 const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .12; controls.screenSpacePanning = true;
@@ -84,12 +85,12 @@ const modelGroup = new THREE.Group(), gridGroup = new THREE.Group(), piecesGroup
 const axesHelper = new THREE.Group(); scene.add(axesHelper);
 let wholeMesh = null, hover = -1, spread = 0, spreadTarget = 0;
 const wholeMat = new THREE.MeshStandardMaterial({ color: 0x8fa3c2, roughness: .65, metalness: .05, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-function resize() { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); }
+function resize() { if (!renderer) return; const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe($('view'));
 function loop() {
   requestAnimationFrame(loop);
   if (Math.abs(spread - spreadTarget) > 1e-4) { spread += (spreadTarget - spread) * .18; if (Math.abs(spread - spreadTarget) < 1e-3) spread = spreadTarget; placePieces(); }
-  controls.update(); renderer.render(scene, camera);
+  controls.update(); if (renderer) renderer.render(scene, camera);
 }
 function hueColor(i) { return new THREE.Color().setHSL((i * 0.618034) % 1, .55, .6); }
 
@@ -255,7 +256,7 @@ function loadSoup(soup, name) {
   for (let i = 0; i < soup.length; i += 3) for (let k = 0; k < 3; k++) soup[i + k] -= mn[k];
   S.base = soup; S.baseSize = mx.map((v, k) => v - mn[k]); S.name = name.replace(/\.stl$/i, '').replace(/[^\w.-]+/g, '_'); S.scale = [1, 1, 1]; S.pieces = null; S.cutKey = '';
   S.max = S.baseSize.map(s => s / 3);
-  $('fileBox').hidden = false; $('fileName').textContent = name; $('empty').hidden = true;
+  $('fileBox').hidden = false; $('fileName').textContent = name; $('empty').hidden = !!renderer;
   refresh(true); fitView(ISO);
   status(`Loaded ${name}: ${(soup.length / 9).toLocaleString('en')} triangles.`);
 }
