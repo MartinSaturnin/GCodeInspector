@@ -1,9 +1,9 @@
 // StlCutUp cutter: splits a triangle soup (Float32Array, 9 floats per triangle) by axis-aligned
 // planes and closes every cut with a flat cap, so each block is again a closed solid.
-// Optional joints: octahedron pin pockets (a square pyramid recessed into both mating faces),
-// recorded so the UI can generate the matching pins.
+// Optional joints: cube pin pockets. A cube standing on its corner (space diagonal across the cut) is
+// recessed half into each mating face; the UI generates the matching separate cube pins.
 // Used both as an ES module (import { cutGrid }) and as a module Web Worker.
-import { ShapeUtils, Vector2 } from './three-bundle.min.js';
+import { ShapeUtils, Vector2, Vector3, Quaternion } from './three-bundle.min.js';
 
 class Buf {
   constructor(n = 9 * 1024) { this.a = new Float32Array(n); this.n = 0; }
@@ -47,24 +47,12 @@ export function makeInsideTest(soup) {
 
 /**
  * Split soup by plane coord[axis] = c.
- * joint (optional): { type:'octa', a (square edge, mm), gap, spacing, margin, planes (all grid planes), insideTest }
+ * joint (optional): { type:'cube', a (cube edge, mm), gap, spacing, margin, planes (all grid planes), insideTest }
  * Returns { neg, pos, open, pins:[{c:[x,y,z], axis}] }.
  */
-export function splitByPlane(soup, axis, c, joint) {
+// Split triangles by the plane; directed segments are the outline of the negative side's cap (normal +axis).
+function splitTris(soup, axis, c, neg, pos, segs) {
   const nTri = soup.length / 9;
-  let span = 0;
-  for (let i = axis; i < soup.length; i += 3) { const d = Math.abs(soup[i] - c); if (d > span) span = d; }
-  // Keep every vertex clearly (≥ 1 µm) off the plane; the cut moves by a few µm at most. Otherwise cut points land
-  // next to existing vertices and near-duplicate points break the outline matching.
-  const tol = 1e-3, c0 = c;
-  for (let k = 1; k < 400; k++) {
-    let hit = false;
-    for (let i = axis; i < soup.length; i += 3) if (Math.abs(soup[i] - c) < tol) { hit = true; break; }
-    if (!hit) break;
-    c = c0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * tol * 1.37;
-  }
-  const neg = new Buf(Math.max(9, soup.length >> 1)), pos = new Buf(Math.max(9, soup.length >> 1));
-  const segs = [];
   const P = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], d = [0, 0, 0];
   const cut = (a, da, b, db) => {
     if (da > 0) { const t = a; a = b; b = t; const td = da; da = db; db = td; }
@@ -84,6 +72,32 @@ export function splitByPlane(soup, axis, c, joint) {
     other.tri(pab, b, cc); other.tri(pab, cc, pac);
     segs.push(loneNeg ? [pac, pab] : [pab, pac]);
   }
+}
+
+// Cube with edge a standing on its corner: space diagonal along `axis`, centred at ctr. Returns soup (outward normals) and corners.
+export function cubeOnCorner(a, axis, ctr) {
+  const h = a / 2, dir = new Vector3(); dir.setComponent(axis, 1);
+  const q = new Quaternion().setFromUnitVectors(new Vector3(1, 1, 1).normalize(), dir);
+  const V = []; for (let i = 0; i < 8; i++) { const v = new Vector3(i & 1 ? h : -h, i & 2 ? h : -h, i & 4 ? h : -h).applyQuaternion(q); V.push([v.x + ctr[0], v.y + ctr[1], v.z + ctr[2]]); }
+  const F = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]], out = new Float32Array(12 * 9); let n = 0;
+  for (const [p, q2, r, t] of F) for (const tri of [[p, q2, r], [p, r, t]]) for (const i of tri) { out[n++] = V[i][0]; out[n++] = V[i][1]; out[n++] = V[i][2]; }
+  return { soup: out, corners: V };
+}
+
+export function splitByPlane(soup, axis, c, joint) {
+  let span = 0;
+  for (let i = axis; i < soup.length; i += 3) { const d = Math.abs(soup[i] - c); if (d > span) span = d; }
+  // Keep every vertex clearly (≥ 1 µm) off the plane; the cut moves by a few µm at most. Otherwise cut points land
+  // next to existing vertices and near-duplicate points break the outline matching.
+  const tol = 1e-3, c0 = c;
+  for (let k = 1; k < 400; k++) {
+    let hit = false;
+    for (let i = axis; i < soup.length; i += 3) if (Math.abs(soup[i] - c) < tol) { hit = true; break; }
+    if (!hit) break;
+    c = c0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * tol * 1.37;
+  }
+  const neg = new Buf(Math.max(9, soup.length >> 1)), pos = new Buf(Math.max(9, soup.length >> 1)), segs = [];
+  splitTris(soup, axis, c, neg, pos, segs);
   const pins = [];
   const open = capCut(segs, axis, c, neg, pos, joint, pins);
   return { neg: neg.done(), pos: pos.done(), open, pins };
@@ -117,32 +131,34 @@ function capCut(segs, axis, c, neg, pos, joint, pins) {
   outers.forEach(o => o.holes = []);
   for (const h of holes) { const o = outers.find(o => inside(h.uv[0], o.uv)); if (o) o.holes.push(h); }
   for (const o of outers) {
-    const pockets = joint && joint.type === 'octa' ? placePins(o, axis, c, U, V, joint) : [];
-    const pocketLoops = pockets.map(pc => { // square hole, axis-aligned in (U,V), CW (hole) order
-      const h = joint.a / 2, mk = (du, dv) => { const p = [0, 0, 0]; p[axis] = c; p[U] = pc[0] + du; p[V] = pc[1] + dv; return p; };
-      const pts = [mk(-h, -h), mk(-h, h), mk(h, h), mk(h, -h)];
-      return { pts, uv: pts.map(p => [p[U], p[V]]), center: pc };
+    const pockets = joint && joint.type === 'cube' ? placePins(o, axis, c, U, V, joint) : [];
+    const pocketLoops = pockets.map(pc => { // the cube cut by this plane: its outline is the hole, its halves the pocket walls
+      const ctr = [0, 0, 0]; ctr[axis] = c; ctr[U] = pc[0]; ctr[V] = pc[1];
+      const cube = cubeOnCorner(joint.a, axis, ctr), cn = new Buf(9 * 12), cp = new Buf(9 * 12), cs = [];
+      splitTris(cube.soup, axis, c, cn, cp, cs);
+      const next = new Map(cs.map(sg => [sg[0][U] + ',' + sg[0][V], sg])), pts = [cs[0][0]]; let cur = cs[0];
+      for (let k = 0; k < cs.length; k++) { const nx = next.get(cur[1][U] + ',' + cur[1][V]); if (!nx || nx === cs[0]) break; pts.push(nx[0]); cur = nx; }
+      return { pts, uv: pts.map(p => [p[U], p[V]]), center: pc, ctr, walls: [cn.done(), cp.done()] };
     });
     const allHoles = [...o.holes, ...pocketLoops];
     const contour = o.uv.map(p => new Vector2(p[0], p[1])), hs = allHoles.map(h => h.uv.map(p => new Vector2(p[0], p[1])));
     const flat = []; for (const l of [o, ...allHoles]) for (const p of l.pts) flat.push(p);
     let faces; try { faces = ShapeUtils.triangulateShape(contour, hs); } catch (e) { faces = []; }
     const cand = []; let base = 0; // pocket corners can sit exactly on long earcut edges (pockets in a row)
-    for (const l of [o, ...allHoles]) { if (l.center != null) for (let k = 0; k < l.pts.length; k++) cand.push(base + k); base += l.pts.length; }
-    faces = fixTJunctions(faces, flat, U, V, cand);
+    const group = new Map(); let gi = 0;
+    for (const l of [o, ...allHoles]) { if (l.center != null) { gi++; for (let k = 0; k < l.pts.length; k++) { cand.push(base + k); group.set(base + k, gi); } } base += l.pts.length; }
+    faces = fixTJunctions(faces, flat, U, V, cand, group);
     for (const f of faces) {
       const A = flat[f[0]], B = flat[f[1]], C = flat[f[2]];
       const s = (B[U] - A[U]) * (C[V] - A[V]) - (C[U] - A[U]) * (B[V] - A[V]);
       const [p, q, r] = s >= 0 ? [A, B, C] : [A, C, B];
       neg.tri(p, q, r); pos.tri(p, r, q);
     }
-    // pocket walls: a square pyramid recessed into each side
+    // pocket walls: each half of the cube, turned inside out, recessed into its side
     for (const pl of pocketLoops) {
-      const depth = joint.a / Math.SQRT2, ap = s => { const p = [0, 0, 0]; p[axis] = c + s * depth; p[U] = pl.center[0]; p[V] = pl.center[1]; return p; };
-      const an = ap(-1), apos = ap(1), q = pl.pts.slice().reverse(); // q: CCW in (U,V)
-      for (let i = 0; i < 4; i++) { const q0 = q[i], q1 = q[(i + 1) % 4]; neg.tri(q0, q1, an); pos.tri(q1, q0, apos); }
-      const pc = [0, 0, 0]; pc[axis] = c; pc[U] = pl.center[0]; pc[V] = pl.center[1];
-      pins.push({ c: pc, axis });
+      const [wn, wp] = pl.walls, tri = (buf, w) => { for (let k = 0; k < w.length; k += 9) buf.tri([w[k], w[k + 1], w[k + 2]], [w[k + 6], w[k + 7], w[k + 8]], [w[k + 3], w[k + 4], w[k + 5]]); };
+      tri(neg, wn); tri(pos, wp);
+      pins.push({ c: pl.ctr, axis });
     }
   }
   return open;
@@ -151,7 +167,14 @@ function capCut(segs, axis, c, neg, pos, joint, pins) {
 // Earcut drops collinear outline points and may run an edge straight through other outline points
 // (e.g. pockets in a row). Such points would leave T-junctions (open edges), so the triangle is re-fanned
 // from its centroid with those points inserted. Checked points: unused ones and pocket corners.
-function fixTJunctions(faces, flat, U, V, cand) {
+function fixTJunctions(faces, flat, U, V, cand, group) {
+  // zero-area ears that earcut leaves along nearly straight pocket outlines (all three points on the pocket) are dropped
+  faces = faces.filter(f => {
+    const g = group.get(f[0]); if (g == null || group.get(f[1]) !== g || group.get(f[2]) !== g) return true;
+    const A = flat[f[0]], B = flat[f[1]], C = flat[f[2]], ar = (B[U] - A[U]) * (C[V] - A[V]) - (C[U] - A[U]) * (B[V] - A[V]);
+    const l = Math.max((B[U] - A[U]) ** 2 + (B[V] - A[V]) ** 2, (C[U] - A[U]) ** 2 + (C[V] - A[V]) ** 2, (C[U] - B[U]) ** 2 + (C[V] - B[V]) ** 2);
+    return Math.abs(ar) > 1e-5 * l;
+  });
   const usedIdx = new Uint8Array(flat.length); for (const f of faces) { usedIdx[f[0]] = usedIdx[f[1]] = usedIdx[f[2]] = 1; }
   const list = new Set(cand); for (let i = 0; i < flat.length; i++) if (!usedIdx[i]) list.add(i);
   if (!list.size) return faces;
@@ -170,7 +193,7 @@ function fixTJunctions(faces, flat, U, V, cand) {
         if (i === f[0] || i === f[1] || i === f[2]) continue;
         const P = flat[i], pu = P[U], pv = P[V]; if (pu < umin || pu > umax || pv < vmin || pv > vmax) continue;
         const t = ((pu - P0[U]) * du + (pv - P0[V]) * dv) / l2; if (t <= 1e-9 || t >= 1 - 1e-9) continue;
-        const cr = (pu - P0[U]) * dv - (pv - P0[V]) * du; if (cr * cr / l2 > 1e-12) continue;
+        const cr = (pu - P0[U]) * dv - (pv - P0[V]) * du; if (cr * cr / l2 > 1e-10) continue;
         on.push([t, i]);
       }
       on.sort((x, y) => x[0] - y[0]); let lastKey = '';
@@ -186,7 +209,7 @@ function fixTJunctions(faces, flat, U, V, cand) {
 
 // Candidate pin centres on one cut region; keeps those where the whole pocket (+ margin) sits in material on both sides.
 function placePins(o, axis, c, U, V, J) {
-  const a = J.a, depth = a / Math.SQRT2, m = J.margin, r = a / Math.SQRT2 + m;
+  const a = J.a, depth = a * Math.sqrt(3) / 2, m = J.margin, r = a * Math.sqrt(2 / 3) + m; // r: widest reach of the cube corner around the axis
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
   for (const p of o.uv) { if (p[0] < u0) u0 = p[0]; if (p[0] > u1) u1 = p[0]; if (p[1] < v0) v0 = p[1]; if (p[1] > v1) v1 = p[1]; }
   if (u1 - u0 < 2 * r || v1 - v0 < 2 * r) return [];
@@ -198,12 +221,13 @@ function placePins(o, axis, c, U, V, J) {
     for (const h of o.holes) if (inside(pt, h.uv) || minDist(pt, h.uv) < r) return false;
     for (const p of J.planes[U]) if (Math.abs(pt[0] - p) < r) return false;
     for (const p of J.planes[V]) if (Math.abs(pt[1] - p) < r) return false;
-    // enlarged pocket must be inside the solid on both sides
-    const hh = a / 2 + m, dd = depth + m;
-    for (const s of [-1, 1]) {
-      const tests = [[0, 0, dd], [0, 0, dd / 2], [hh / 2, hh / 2, dd / 2], [-hh / 2, hh / 2, dd / 2], [hh / 2, -hh / 2, dd / 2], [-hh / 2, -hh / 2, dd / 2], [hh, hh, m], [-hh, hh, m], [hh, -hh, m], [-hh, -hh, m]];
-      for (const [du, dv, dz] of tests) { const p = [0, 0, 0]; p[axis] = c + s * dz; p[U] = pt[0] + du; p[V] = pt[1] + dv; if (!J.insideTest(p[0], p[1], p[2])) return false; }
-    }
+    // enlarged cube (edge a + 2·margin) must be inside the solid on both sides: corners, face centres, centre line
+    const ctr = [0, 0, 0]; ctr[axis] = c; ctr[U] = pt[0]; ctr[V] = pt[1];
+    const big = cubeOnCorner(a + 2 * m, axis, ctr).soup, tests = [];
+    for (let k = 0; k < big.length; k += 3) tests.push([big[k], big[k + 1], big[k + 2]]);
+    for (let k = 0; k < big.length; k += 18) tests.push([(big[k] + big[k + 6]) / 2, (big[k + 1] + big[k + 7]) / 2, (big[k + 2] + big[k + 8]) / 2]);
+    for (const s of [-1, 1]) { const p = ctr.slice(); p[axis] += s * depth / 2; tests.push(p); }
+    for (const p of tests) { if (Math.abs(p[axis] - c) < 1e-6) continue; if (!J.insideTest(p[0], p[1], p[2])) return false; }
     return true;
   };
   const pick = (S) => {
@@ -240,11 +264,11 @@ export function weld(soup, tol = 1e-3) {
 
 /**
  * Cut soup into a grid. planes = [xs[], ys[], zs[]] (interior plane coordinates, ascending).
- * joint: null | { type:'octa', a, gap, spacing, margin }
+ * joint: null | { type:'cube', a, gap, spacing, margin }
  * Returns pieces [{ idx:[i,j,k], soup }] (empty cells dropped), pins [{c, axis}] and total open outlines.
  */
 export function cutGrid(soup, planes, progress, joint) {
-  const J = joint && joint.type === 'octa' ? { ...joint, planes, insideTest: makeInsideTest(soup) } : null;
+  const J = joint && joint.type === 'cube' ? { ...joint, planes, insideTest: makeInsideTest(soup) } : null;
   let cells = [{ idx: [0, 0, 0], soup }], open = 0, done = 0; const pins = [];
   const total = planes[0].length + planes[1].length + planes[2].length || 1;
   for (let axis = 0; axis < 3; axis++) {
