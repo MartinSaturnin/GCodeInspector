@@ -19,7 +19,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
 .row{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}.note{font-size:12px;color:#aab5c7;margin-top:8px;line-height:1.45}.note b{color:#ffd34d}
 button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;font-weight:600}
 #pieces{margin-top:8px;display:grid;gap:3px;max-height:40vh;overflow:auto}.pc{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:center;background:#16202f;border:1px solid #2f3f57;border-radius:7px;padding:4px 6px 4px 8px;font-size:12px;cursor:default}.pc.hl{border-color:#ffd34d;background:#2a2a1d}.pc i{width:12px;height:12px;border-radius:3px;display:block}.pc b{font-weight:600}.pc small{display:block;font-size:11px}.pc button{padding:2px 8px;font-size:12px}
-.warn{color:#ff9a7a}.sub{font-size:12px;font-weight:600;margin:12px 0 6px;padding-top:10px;border-top:1px solid #303a4b}.step2{display:flex}.step2 button{padding:4px 9px}.step2 button:first-child{border-radius:6px 0 0 6px}.step2 button:last-child{border-radius:0 6px 6px 0;border-left:0}.grid.g2{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.grid.g2 label{color:#aab5c7}.pc.pin i{background:#e8ecf2!important;border-radius:2px;transform:rotate(45deg) scale(.8)}
+.warn{color:#ff9a7a}.sub{font-size:12px;font-weight:600;margin:12px 0 6px;padding-top:10px;border-top:1px solid #303a4b}.step2{display:flex}.step2 button{padding:4px 9px}.step2 button:first-child{border-radius:6px 0 0 6px}.step2 button:last-child{border-radius:0 6px 6px 0;border-left:0}.grid.g2{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.grid.g2 label{color:#aab5c7}.pc.pin i{background:#e8ecf2!important;border-radius:1px;transform:rotate(45deg) scale(.75)}
 @media(max-width:780px){body{display:block;height:auto}main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid #303541}#view{height:55vh;flex:none}#fileBox{max-width:100%;order:3;flex-basis:100%}}
 </style>
 <header><div><h1>StlCutUp</h1><small>Split STL models into printable blocks · local, no uploads · <a href="../">G-code Inspector</a></small></div>
@@ -53,11 +53,11 @@ button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;f
 <span class="ax z">Z</span><span class="num"><input id="of2" type="number" step="any" value="0"><span class="uLbl">mm</span></span><span class="step2"><button data-of="2" data-d="-1">−</button><button data-of="2" data-d="1">+</button></span></div>
 <div class="row"><span class="muted">Step</span><span class="num" style="width:90px"><input id="ofStep" type="number" step="any" min="0" value="5"><span class="uLbl">mm</span></span><button id="ofReset" style="margin-left:auto" title="Grid starts at the model corner again">Reset offset</button></div>
 <div class="sub">Joint at the cut faces</div>
-<div class="row"><select id="joint" style="flex:1"><option value="flat">Flat (plain cut)</option><option value="octa">Octahedron pin (glue-in)</option></select></div>
-<div id="octaBox" hidden><div class="grid g2"><label for="jSize">Pin size (square edge)</label><span class="num"><input id="jSize" type="number" step="any" min="1" value="10"><span>mm</span></span>
+<div class="row"><select id="joint" style="flex:1"><option value="flat">Flat (plain cut)</option><option value="cube">Cube pin on its corner (glue-in)</option></select></div>
+<div id="pinBox" hidden><div class="grid g2"><label for="jSize">Pin size (cube edge)</label><span class="num"><input id="jSize" type="number" step="any" min="1" value="10"><span>mm</span></span>
 <label for="jGap" title="The pin is made smaller than the pocket by this amount, so it slides in with room for glue">Clearance (pin smaller by)</label><span class="num"><input id="jGap" type="number" step="any" min="0" value="1"><span>mm</span></span>
 <label for="jSpace" title="Distance between pins on a larger cut face">Pin spacing</label><span class="num"><input id="jSpace" type="number" step="any" min="5" value="40"><span>mm</span></span></div>
-<div class="note">Both mating faces get a square pyramid pocket (half an octahedron, depth = size/√2). The separate octahedron pin is glued into both. Pins are only placed where the whole pocket fits in solid material, at least 2 mm from the edge and from other cuts.</div></div>
+<div class="note">The pin is an exact cube standing on its corner, its space diagonal across the cut. Each mating face gets the matching pocket: one half of the cube (a corner, depth = edge·√3/2, hexagonal opening). The separate cube pin is glued into both. Pins are only placed where the whole pocket fits in solid material, at least 2 mm from the edge and from other cuts.</div></div>
 <div class="note" id="gridNote">The model is split into equal blocks; each is at most the max block size. Every cut is closed with a flat face, so each block is a solid of its own.</div></div>
 
 <div class="card"><h2>Pieces <span id="pcCount" class="muted" style="font-weight:400;font-size:12px"></span></h2>
@@ -68,7 +68,7 @@ button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;f
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three';
-import { cutGrid } from './cutter.js';
+import { cutGrid, cubeOnCorner } from './cutter.js';
 const $ = id => document.getElementById(id);
 const AX = ['X', 'Y', 'Z'];
 const PRESETS = [['3 × 3 × 3', null, [3, 3, 3]], ['3 × 3 × 1', null, [3, 3, 1]], ['2 × 2 × 2', null, [2, 2, 2]], ['Ender-3 Pro bed', [220, 220, 250]], ['Chiron bed', [400, 400, 450]]];
@@ -140,7 +140,7 @@ function planes() {
 }
 const cells = () => planes().map(p => p.length + 1);
 const pitches = () => size().map((s, i) => s / counts()[i]);
-const jointCfg = () => $('joint').value === 'octa' ? { type: 'octa', a: Math.max(1, +$('jSize').value || 10), gap: Math.max(0, +$('jGap').value || 0), spacing: Math.max(5, +$('jSpace').value || 40), margin: 2 } : null;
+const jointCfg = () => $('joint').value === 'cube' ? { type: 'cube', a: Math.max(1, +$('jSize').value || 10), gap: Math.max(0, +$('jGap').value || 0), spacing: Math.max(5, +$('jSpace').value || 40), margin: 2 } : null;
 
 function rebuildWhole() {
   modelGroup.clear(); if (wholeMesh) wholeMesh.geometry.dispose();
@@ -189,7 +189,7 @@ let cutTimer = 0;
 function scheduleCut() { clearTimeout(cutTimer); cutTimer = setTimeout(runCut, 250); }
 function runCut() {
   if (!S.base || S.view !== 'cut') return; const k = key(); if (S.pieces && S.cutKey === k) { showMode(); return; }
-  const id = ++S.jobId, soup = scaledSoup(), P = planes(), J = jointCfg(); $('busy').hidden = false; $('busy').textContent = 'Cutting…'; status('Cutting into ' + cells().join(' × ') + ' blocks' + (J ? ' with octahedron pins' : '') + '…');
+  const id = ++S.jobId, soup = scaledSoup(), P = planes(), J = jointCfg(); $('busy').hidden = false; $('busy').textContent = 'Cutting…'; status('Cutting into ' + cells().join(' × ') + ' blocks' + (J ? ' with cube pins' : '') + '…');
   const t0 = performance.now();
   const done = r => { if (id !== S.jobId) return; $('busy').hidden = true; if (r.error) { status('Cut failed: ' + r.error); return; } setPieces(r.pieces, r.open, k, performance.now() - t0, r.pins || [], J, P); };
   if (worker) {
@@ -198,17 +198,12 @@ function runCut() {
   } else setTimeout(() => { try { done(cutGrid(soup, P, null, J)); } catch (e) { done({ error: e.message }); } }, 10);
 }
 function pieceName(idx) { return `${S.name || 'model'}_X${idx[0] + 1}_Y${idx[1] + 1}_Z${idx[2] + 1}`; }
-// Octahedron pin (edge e): equator square axis-aligned in the cut plane, like the pockets
-function pinGeometry(e, axis) {
-  const g = new THREE.OctahedronGeometry(e / Math.SQRT2, 0); g.rotateZ(Math.PI / 4); // equator square edges along X/Y, apexes on Z
-  if (axis === 0) g.rotateY(Math.PI / 2); else if (axis === 1) g.rotateX(Math.PI / 2);
-  return g;
-}
-// All pins laid on a triangular face, in a grid, ready to print
+// Cube pin (edge e) standing on its corner across the cut, oriented exactly like its pockets
+function pinGeometry(e, axis) { return geomOf(cubeOnCorner(e, axis, [0, 0, 0]).soup); }
+// All pins lying on a face, in a grid, ready to print
 function pinsPlateSoup(n, e) {
-  const g = new THREE.OctahedronGeometry(e / Math.SQRT2, 0).toNonIndexed();
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 0, -1)));
-  g.computeBoundingBox(); const bb = g.boundingBox; g.translate(-bb.min.x, -bb.min.y, -bb.min.z);
+  const g = new THREE.BoxGeometry(e, e, e).toNonIndexed(); g.translate(e / 2, e / 2, e / 2);
+  const bb = { min: { x: 0, y: 0 }, max: { x: e, y: e } };
   const one = g.attributes.position.array, cols = Math.ceil(Math.sqrt(n)), step = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y) + 4, out = new Float32Array(one.length * n);
   for (let k = 0; k < n; k++) { const dx = (k % cols) * step, dy = Math.floor(k / cols) * step; for (let j = 0; j < one.length; j += 3) { out[k * one.length + j] = one[j] + dx; out[k * one.length + j + 1] = one[j + 1] + dy; out[k * one.length + j + 2] = one[j + 2]; } }
   return out;
@@ -250,7 +245,7 @@ function renderList(open) {
   });
   if (S.pinJoint && S.pins.length) {
     const J = S.pinJoint, e = Math.max(0.5, J.a - J.gap), n = S.pins.length, r = document.createElement('div'); r.className = 'pc pin';
-    r.innerHTML = `<i></i><span><b>Pins × ${n}</b><small>octahedron, edge ${fmt(e, 2)} ${S.unit} (pocket ${fmt(J.a, 2)}), laid flat</small></span><button title="Download all pins as one STL, laid on a face">⬇ STL</button>`;
+    r.innerHTML = `<i></i><span><b>Pins × ${n}</b><small>cube ${fmt(e, 2)} ${S.unit} (pocket ${fmt(J.a, 2)}), lying on a face</small></span><button title="Download all pins as one STL, lying on a face">⬇ STL</button>`;
     r.querySelector('button').onclick = () => download(new Blob([stlBinary(pinsPlateSoup(n, e), 'pins')], { type: 'model/stl' }), pinsName() + '.stl');
     L.appendChild(r);
   } else if (S.pinJoint) { const r = document.createElement('div'); r.className = 'note warn'; r.textContent = 'No pin fits: the cut faces are too small or too thin for this pin size.'; L.appendChild(r); }
@@ -366,7 +361,7 @@ document.querySelectorAll('#viewMode button').forEach(b => b.onclick = () => { S
 for (let i = 0; i < 3; i++) $('of' + i).addEventListener('change', e => { const v = +e.target.value * uf(); if (isFinite(v)) { S.off[i] = v; refresh(); } });
 document.querySelectorAll('.step2 button').forEach(b => b.onclick = () => { if (!S.base) return; const i = +b.dataset.of; S.off[i] += +b.dataset.d * (+$('ofStep').value || 0) * uf(); refresh(); });
 $('ofReset').onclick = () => { S.off = [0, 0, 0]; refresh(); };
-$('joint').onchange = () => { $('octaBox').hidden = $('joint').value !== 'octa'; refresh(); };
+$('joint').onchange = () => { $('pinBox').hidden = $('joint').value !== 'cube'; refresh(); };
 for (const id of ['jSize', 'jGap', 'jSpace']) $(id).addEventListener('change', () => refresh());
 $('gap').oninput = () => { $('gapOut').textContent = $('gap').value + '%'; showMode(); buildBed(); };
 $('gap').onchange = () => fitView();
