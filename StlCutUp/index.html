@@ -1,0 +1,304 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StlCutUp</title><style>
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%}body{margin:0;background:#101217;color:#e9edf4;font:14px system-ui;display:flex;flex-direction:column}
+header{flex:none;padding:8px 18px;border-bottom:1px solid #303541;display:flex;align-items:center;gap:15px;flex-wrap:wrap}h1{font-size:20px;margin:0}small,.muted{color:#9ba5b6}a{color:#8fbaff}
+button,select,input{accent-color:#75a7ff;font:inherit}button,select{background:#242a35;color:inherit;border:1px solid #404959;border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{background:#354359}button:disabled{opacity:.45;cursor:default}
+#drop{border:1px dashed #596b86;border-radius:9px;padding:9px 16px;cursor:pointer;flex:1;text-align:center;min-width:200px}#drop.over{background:#243d64}
+#fileBox{min-width:0;max-width:38%;padding:6px 12px;border-left:3px solid #75a7ff;background:#1b2433;border-radius:0 8px 8px 0}#fileBox small{display:block;font-size:11px}#fileName{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,26vw,400px)}section{display:flex;flex-direction:column;min-height:0;min-width:0;padding:10px 14px}aside{border-left:1px solid #303541;padding:12px 14px;overflow:auto;min-height:0}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.toolbar label{font-size:13px;display:flex;align-items:center;gap:5px}
+.seg{display:flex}.seg button{border-radius:0;padding:6px 14px}.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0}.seg button+button{border-left:0}.seg button.on{background:#2b4a7a;border-color:#5c86c4}
+#view{position:relative;flex:1 1 auto;min-height:260px;background:#161a22;border:1px solid #303541;border-radius:10px;overflow:hidden}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;color:#aab5c7}#info{position:absolute;left:12px;bottom:10px;font-size:12px;color:#aab5c7;background:#101217cc;padding:6px 9px;border-radius:6px;pointer-events:none}
+#busy{position:absolute;right:12px;top:10px;font-size:12px;background:#2b4a7a;padding:5px 10px;border-radius:6px}#busy[hidden]{display:none}
+.foot{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:12px;flex-wrap:wrap}#status{flex:1;min-width:0;color:#aab5c7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card{background:#1a2230;border:1px solid #3a4a63;border-radius:10px;padding:10px 12px 12px;margin-bottom:14px}.card h2{font-size:14px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center;gap:8px}.card h2 .seg button{padding:2px 9px;font-size:12px;font-weight:400}
+.grid{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr);gap:5px 8px;align-items:center;font-size:13px}.grid.g4{grid-template-columns:22px minmax(0,1.2fr) auto minmax(0,1fr)}.grid .hd{font-size:11px;color:#9ba5b6}.ax{font-weight:700}.ax.x{color:#ff7a7a}.ax.y{color:#7ddc85}.ax.z{color:#78a8ff}
+.num{display:flex;align-items:center;gap:4px;min-width:0}.num input{flex:1;min-width:0;width:50px;background:#242a35;color:inherit;border:1px solid #404959;border-radius:6px;padding:6px;font-variant-numeric:tabular-nums}.num span{font-size:11px;color:#9ba5b6}
+.step{display:flex}.step button{padding:4px 8px}.step button:first-child{border-radius:6px 0 0 6px}.step button:last-child{border-radius:0 6px 6px 0}.step output{min-width:30px;text-align:center;border-top:1px solid #404959;border-bottom:1px solid #404959;padding:4px 2px;font-variant-numeric:tabular-nums;background:#1d2430}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.chips button{padding:4px 9px;font-size:12px;border-radius:14px}
+.row{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}.note{font-size:12px;color:#aab5c7;margin-top:8px;line-height:1.45}.note b{color:#ffd34d}
+button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;font-weight:600}
+#pieces{margin-top:8px;display:grid;gap:3px;max-height:40vh;overflow:auto}.pc{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:center;background:#16202f;border:1px solid #2f3f57;border-radius:7px;padding:4px 6px 4px 8px;font-size:12px;cursor:default}.pc.hl{border-color:#ffd34d;background:#2a2a1d}.pc i{width:12px;height:12px;border-radius:3px;display:block}.pc b{font-weight:600}.pc small{display:block;font-size:11px}.pc button{padding:2px 8px;font-size:12px}
+.warn{color:#ff9a7a}
+@media(max-width:780px){body{display:block;height:auto}main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid #303541}#view{height:55vh;flex:none}#fileBox{max-width:100%;order:3;flex-basis:100%}}
+</style>
+<header><div><h1>StlCutUp</h1><small>Split STL models into printable blocks · local, no uploads · <a href="../">G-code Inspector</a></small></div>
+<div id="fileBox" hidden><small>Model</small><div id="fileName"></div></div>
+<div id="drop" tabindex="0" role="button">Drop an STL here or click to open</div><input id="file" type="file" accept=".stl" hidden><button id="demo">Load demo</button></header>
+<main><section>
+<div class="toolbar"><div class="seg" id="viewMode"><button data-v="whole" class="on" title="The model in one piece with the cutting grid">Whole</button><button data-v="cut" title="Cut into blocks, blocks moved apart">Cut (exploded)</button></div>
+<label title="How far the blocks move apart in the cut view, as a share of the block size">Spread <input id="gap" type="range" min="0" max="100" value="50"><output id="gapOut">50%</output></label>
+<label><input id="showGrid" type="checkbox" checked> Grid</label><label><input id="showBed" type="checkbox" checked> Bed</label>
+<button id="vIso">Isometric</button><button id="vTop">Top</button><button id="vFront">Front</button><button id="vFit">Fit</button></div>
+<div id="view"><canvas id="c"></canvas><div id="empty">Drop an STL file to begin<br><small>or load the demo model</small></div><div id="busy" hidden>Cutting…</div><div id="info"></div></div>
+<div class="foot"><small class="muted">Drag rotate · right-drag / Shift+drag pan · wheel zoom · hover a block to see it in the list</small><div id="status" role="status">Ready.</div></div>
+</section><aside>
+<div class="card"><h2>Model size <span class="seg" id="unitSeg"><button data-u="mm" class="on">mm</button><button data-u="cm">cm</button></span></h2>
+<div class="grid"><span></span><span class="hd">Size (<span class="uLbl">mm</span>)</span><span class="hd">Scale %</span>
+<span class="ax x">X</span><span class="num"><input id="sz0" type="number" step="any" min="0"></span><span class="num"><input id="sp0" type="number" step="any" min="0"><span>%</span></span>
+<span class="ax y">Y</span><span class="num"><input id="sz1" type="number" step="any" min="0"></span><span class="num"><input id="sp1" type="number" step="any" min="0"><span>%</span></span>
+<span class="ax z">Z</span><span class="num"><input id="sz2" type="number" step="any" min="0"></span><span class="num"><input id="sp2" type="number" step="any" min="0"><span>%</span></span></div>
+<div class="row"><label><input id="lock" type="checkbox" checked> Keep proportions</label><button id="scaleReset" style="margin-left:auto">100 %</button></div>
+<div class="chips" id="scaleChips"></div><div class="note" id="modelNote"></div></div>
+
+<div class="card"><h2>Blocks</h2>
+<div class="grid g4"><span></span><span class="hd">Max block (<span class="uLbl">mm</span>)</span><span class="hd">Count</span><span class="hd">Block</span>
+<span class="ax x">X</span><span class="num"><input id="mx0" type="number" step="any" min="0"></span><span class="step"><button data-ax="0" data-d="-1">−</button><output id="n0">3</output><button data-ax="0" data-d="1">+</button></span><span class="muted" id="bk0"></span>
+<span class="ax y">Y</span><span class="num"><input id="mx1" type="number" step="any" min="0"></span><span class="step"><button data-ax="1" data-d="-1">−</button><output id="n1">3</output><button data-ax="1" data-d="1">+</button></span><span class="muted" id="bk1"></span>
+<span class="ax z">Z</span><span class="num"><input id="mx2" type="number" step="any" min="0"></span><span class="step"><button data-ax="2" data-d="-1">−</button><output id="n2">3</output><button data-ax="2" data-d="1">+</button></span><span class="muted" id="bk2"></span></div>
+<div class="chips" id="presets"></div>
+<div class="note">The model is split into equal blocks; each is at most the max block size. Every cut is closed with a flat face, so each block is a solid of its own.</div></div>
+
+<div class="card"><h2>Pieces <span id="pcCount" class="muted" style="font-weight:400;font-size:12px"></span></h2>
+<div id="pcNote" class="note">Switch to <b>Cut</b> to cut the model.</div><div id="pieces"></div>
+<button class="wide" id="zipBtn" disabled>⬇ Download all as ZIP</button></div>
+</aside></main>
+<script type="importmap">{"imports":{"three":"./three-bundle.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three';
+import { cutGrid } from './cutter.js';
+const $ = id => document.getElementById(id);
+const AX = ['X', 'Y', 'Z'];
+const PRESETS = [['3 × 3 × 3', null, [3, 3, 3]], ['3 × 3 × 1', null, [3, 3, 1]], ['2 × 2 × 2', null, [2, 2, 2]], ['Ender-3 Pro bed', [220, 220, 250]], ['Chiron bed', [400, 400, 450]]];
+const S = { name: '', base: null /* Float32Array, min corner at 0 */, baseSize: [0, 0, 0], scale: [1, 1, 1], unit: 'mm', max: [0, 0, 0], view: 'whole', pieces: null, cutKey: '', jobId: 0 };
+const uf = () => S.unit === 'cm' ? 10 : 1;
+const size = () => S.baseSize.map((v, i) => v * S.scale[i]);
+const counts = () => size().map((s, i) => S.max[i] > 0 ? Math.max(1, Math.ceil(s / S.max[i] - 1e-9)) : 1);
+const fmt = (mm, d) => { const v = mm / uf(); const p = d ?? (S.unit === 'cm' ? 3 : 2); return (+v.toFixed(p)).toString(); };
+const status = t => $('status').textContent = t;
+
+// ---------- three.js scene ----------
+const canvas = $('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x161a22);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100000); camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .12; controls.screenSpacePanning = true;
+controls.keys = {}; canvas.addEventListener('pointerdown', e => { controls.mouseButtons.LEFT = e.shiftKey ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; }, true);
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x30343c, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1, -1.4, 2); scene.add(sun);
+const sun2 = new THREE.DirectionalLight(0x9fb6ff, .6); sun2.position.set(-1.2, 1, .5); scene.add(sun2);
+const world = new THREE.Group(); scene.add(world);           // model coords: min corner at 0, centred by offset
+const bed = new THREE.Group(); scene.add(bed);
+const modelGroup = new THREE.Group(), gridGroup = new THREE.Group(), piecesGroup = new THREE.Group(); world.add(modelGroup, gridGroup, piecesGroup);
+const axesHelper = new THREE.Group(); scene.add(axesHelper);
+let wholeMesh = null, hover = -1, spread = 0, spreadTarget = 0;
+const wholeMat = new THREE.MeshStandardMaterial({ color: 0x8fa3c2, roughness: .65, metalness: .05, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+function resize() { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe($('view'));
+function loop() {
+  requestAnimationFrame(loop);
+  if (Math.abs(spread - spreadTarget) > 1e-4) { spread += (spreadTarget - spread) * .18; if (Math.abs(spread - spreadTarget) < 1e-3) spread = spreadTarget; placePieces(); }
+  controls.update(); renderer.render(scene, camera);
+}
+function hueColor(i) { return new THREE.Color().setHSL((i * 0.618034) % 1, .55, .6); }
+
+function buildBed() {
+  bed.clear(); axesHelper.clear(); if (!S.base) return;
+  const sz = size(), n = counts(), g = spreadTarget, pitch = sz.map((s, i) => s / n[i]);
+  const w = Math.max(sz[0] + (n[0] - 1) * pitch[0] * g, sz[1] + (n[1] - 1) * pitch[1] * g) * 1.3 + 20;
+  const step = w > 1500 ? 100 : w > 300 ? 50 : 10, half = Math.ceil(w / 2 / step) * step;
+  const grid = new THREE.GridHelper(half * 2, half * 2 / step, 0x3d4658, 0x262c38); grid.rotation.x = Math.PI / 2; grid.position.z = -0.01; bed.add(grid);
+  const L = Math.max(15, Math.min(sz[0], sz[1]) * .25), o = [-sz[0] / 2 - (n[0] - 1) * pitch[0] * g / 2 - 5, -sz[1] / 2 - (n[1] - 1) * pitch[1] * g / 2 - 5, 0];
+  [[1, 0, 0, 0xff5555], [0, 1, 0, 0x55dd66], [0, 0, 1, 0x5588ff]].forEach(([x, y, z, c]) => axesHelper.add(new THREE.ArrowHelper(new THREE.Vector3(x, y, z), new THREE.Vector3(...o), L, c, L * .18, L * .1)));
+  bed.visible = $('showBed').checked; axesHelper.visible = bed.visible;
+}
+function center() { const sz = size(); world.position.set(-sz[0] / 2, -sz[1] / 2, 0); }
+function fitView(dir) {
+  const sz = size(), n = counts(), g = spreadTarget, pitch = sz.map((s, i) => s / n[i]);
+  const ext = sz.map((s, i) => s + (n[i] - 1) * pitch[i] * g), r = Math.hypot(...ext) / 2 || 50;
+  const target = new THREE.Vector3(0, 0, ext[2] / 2), d = (dir || camera.position.clone().sub(controls.target)).clone().normalize();
+  const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05;
+  controls.target.copy(target); camera.position.copy(target).addScaledVector(d, dist); camera.near = dist / 100; camera.far = dist * 20; camera.updateProjectionMatrix(); controls.update();
+}
+const ISO = new THREE.Vector3(1, -1.25, .9), TOP = new THREE.Vector3(0, -0.0001, 1), FRONT = new THREE.Vector3(0, -1, 0.0001);
+
+// ---------- geometry helpers ----------
+function scaledSoup() { const b = S.base, out = new Float32Array(b.length), [sx, sy, sz] = S.scale; for (let i = 0; i < b.length; i += 3) { out[i] = b[i] * sx; out[i + 1] = b[i + 1] * sy; out[i + 2] = b[i + 2] * sz; } return out; }
+function geomOf(soup) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(soup, 3)); g.computeVertexNormals(); g.computeBoundingBox(); return g; }
+function planes() { const sz = size(), n = counts(); return sz.map((s, i) => { const p = []; for (let k = 1; k < n[i]; k++) p.push(s * k / n[i]); return p; }); }
+
+function rebuildWhole() {
+  modelGroup.clear(); if (wholeMesh) wholeMesh.geometry.dispose();
+  if (!S.base) return;
+  const g = geomOf(scaledSoup()); wholeMesh = new THREE.Mesh(g, wholeMat); modelGroup.add(wholeMesh);
+}
+function rebuildGrid() {
+  gridGroup.clear(); if (!S.base) return;
+  const sz = size(), n = counts(), pts = [], pl = sz.map((s, i) => { const a = []; for (let k = 0; k <= n[i]; k++) a.push(s * k / n[i]); return a; });
+  for (const y of pl[1]) for (const z of pl[2]) pts.push(0, y, z, sz[0], y, z);
+  for (const x of pl[0]) for (const z of pl[2]) pts.push(x, 0, z, x, sz[1], z);
+  for (const x of pl[0]) for (const y of pl[1]) pts.push(x, y, 0, x, y, sz[2]);
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  gridGroup.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffd34d, transparent: true, opacity: .75, depthTest: false })));
+  // translucent cut planes
+  const pm = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: .08, side: THREE.DoubleSide, depthWrite: false });
+  const P = planes();
+  P[0].forEach(x => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sz[1], sz[2]), pm); m.rotation.set(Math.PI / 2, Math.PI / 2, 0); m.position.set(x, sz[1] / 2, sz[2] / 2); gridGroup.add(m); });
+  P[1].forEach(y => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sz[0], sz[2]), pm); m.rotation.x = Math.PI / 2; m.position.set(sz[0] / 2, y, sz[2] / 2); gridGroup.add(m); });
+  P[2].forEach(z => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sz[0], sz[1]), pm); m.position.set(sz[0] / 2, sz[1] / 2, z); gridGroup.add(m); });
+  gridGroup.renderOrder = 2;
+}
+function placePieces() {
+  if (!S.pieces) return; const sz = size(), n = counts(), pitch = sz.map((s, i) => s / n[i]);
+  const shift = [0, 1].map(i => (n[i] - 1) * pitch[i] * spread / 2);
+  for (const m of piecesGroup.children) { const idx = m.userData.idx; m.position.set(idx[0] * pitch[0] * spread - shift[0], idx[1] * pitch[1] * spread - shift[1], idx[2] * pitch[2] * spread); }
+}
+function showMode() {
+  const cut = S.view === 'cut' && S.pieces && S.cutKey === key();
+  modelGroup.visible = !cut; piecesGroup.visible = !!cut;
+  gridGroup.visible = $('showGrid').checked && !cut;
+  spreadTarget = cut ? +$('gap').value / 100 : 0;
+  if (!cut) spread = 0;
+}
+
+// ---------- cutting (web worker, fallback in-page) ----------
+let worker = null;
+try { worker = new Worker(new URL('./cutter.js', import.meta.url), { type: 'module' }); worker.onerror = () => { worker = null; }; } catch (e) { worker = null; }
+const key = () => [S.name, S.scale.join(','), counts().join(',')].join('|');
+let cutTimer = 0;
+function scheduleCut() { clearTimeout(cutTimer); cutTimer = setTimeout(runCut, 250); }
+function runCut() {
+  if (!S.base || S.view !== 'cut') return; const k = key(); if (S.pieces && S.cutKey === k) { showMode(); return; }
+  const id = ++S.jobId, soup = scaledSoup(), P = planes(); $('busy').hidden = false; $('busy').textContent = 'Cutting…'; status('Cutting into ' + counts().join(' × ') + ' blocks…');
+  const t0 = performance.now();
+  const done = r => { if (id !== S.jobId) return; $('busy').hidden = true; if (r.error) { status('Cut failed: ' + r.error); return; } setPieces(r.pieces, r.open, k, performance.now() - t0); };
+  if (worker) {
+    worker.onmessage = e => { const d = e.data; if (d.id !== id) return; if (d.progress != null) { $('busy').textContent = 'Cutting… ' + Math.round(d.progress * 100) + ' %'; return; } done(d); };
+    worker.postMessage({ id, soup, planes: P }, [soup.buffer]);
+  } else setTimeout(() => { try { done(cutGrid(soup, P)); } catch (e) { done({ error: e.message }); } }, 10);
+}
+function pieceName(idx) { return `${S.name || 'model'}_X${idx[0] + 1}_Y${idx[1] + 1}_Z${idx[2] + 1}`; }
+function setPieces(pieces, open, k, ms) {
+  piecesGroup.children.forEach(m => m.geometry.dispose()); piecesGroup.clear();
+  pieces.sort((a, b) => a.idx[2] - b.idx[2] || a.idx[1] - b.idx[1] || a.idx[0] - b.idx[0]);
+  S.pieces = pieces; S.cutKey = k;
+  pieces.forEach((p, i) => {
+    const g = geomOf(p.soup), bb = g.boundingBox; p.size = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z]; p.tris = p.soup.length / 9; p.name = pieceName(p.idx); p.color = hueColor(i);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: p.color, roughness: .6, metalness: .05, flatShading: true })); m.userData = { idx: p.idx, i }; piecesGroup.add(m);
+  });
+  placePieces(); showMode(); renderList(open);
+  status(`Cut into ${pieces.length} blocks in ${(ms / 1000).toFixed(2)} s` + (open ? ` · ${open} cut outline(s) were open: the STL is probably not watertight` : '.'));
+  fitSoon();
+}
+let fitT = 0; function fitSoon() { clearTimeout(fitT); fitT = setTimeout(() => { buildBed(); fitView(); }, 30); }
+function renderList(open) {
+  const L = $('pieces'); L.innerHTML = '';
+  if (!S.pieces || S.cutKey !== key()) { $('pcNote').innerHTML = S.base ? 'Switch to <b>Cut</b> to cut the model.' : 'Load a model.'; $('pcCount').textContent = ''; $('zipBtn').disabled = true; return; }
+  $('pcCount').textContent = S.pieces.length + ' files';
+  $('pcNote').innerHTML = open ? `<span class="warn">${open} cut outline(s) did not close: the STL has holes, check the caps before printing.</span>` : 'Each block is a closed solid. Names give the grid position (X, Y, Z from 1).';
+  S.pieces.forEach((p, i) => {
+    const r = document.createElement('div'); r.className = 'pc'; r.dataset.i = i;
+    r.innerHTML = `<i style="background:#${p.color.getHexString()}"></i><span><b>X${p.idx[0] + 1} Y${p.idx[1] + 1} Z${p.idx[2] + 1}</b><small>${p.size.map(v => fmt(v, 1)).join(' × ')} ${S.unit} · ${p.tris.toLocaleString('en')} tri</small></span><button title="Download this block as STL">⬇ STL</button>`;
+    r.onmouseenter = () => setHover(i); r.onmouseleave = () => setHover(-1);
+    r.querySelector('button').onclick = () => download(new Blob([stlBinary(p.soup, p.name)], { type: 'model/stl' }), p.name + '.stl');
+    L.appendChild(r);
+  });
+  $('zipBtn').disabled = false;
+}
+function setHover(i) {
+  if (hover === i) return; hover = i;
+  piecesGroup.children.forEach(m => { const on = m.userData.i === i; m.material.emissive.setHex(on ? 0x5a4a00 : 0); m.material.opacity = i < 0 || on ? 1 : .35; m.material.transparent = i >= 0 && !on; m.material.depthWrite = !(i >= 0 && !on); m.material.needsUpdate = true; });
+  document.querySelectorAll('.pc').forEach(r => r.classList.toggle('hl', +r.dataset.i === i));
+  const p = S.pieces && S.pieces[i]; $('info').textContent = p ? `${p.name} · ${p.size.map(v => fmt(v, 2)).join(' × ')} ${S.unit}` : baseInfo();
+}
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+canvas.addEventListener('pointermove', e => {
+  if (!piecesGroup.visible || e.buttons) return; const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera); const hit = ray.intersectObjects(piecesGroup.children, false)[0]; const i = hit ? hit.object.userData.i : -1; setHover(i);
+  if (i >= 0) { const row = document.querySelector(`.pc[data-i="${i}"]`); row && row.scrollIntoView({ block: 'nearest' }); }
+});
+canvas.addEventListener('pointerleave', () => piecesGroup.visible && setHover(-1));
+
+// ---------- STL I/O ----------
+function parseSTL(buf) {
+  const dv = new DataView(buf);
+  if (buf.byteLength >= 84) { const n = dv.getUint32(80, true); if (84 + n * 50 === buf.byteLength) { const out = new Float32Array(n * 9); for (let t = 0; t < n; t++) { const o = 84 + t * 50 + 12; for (let k = 0; k < 9; k++) out[t * 9 + k] = dv.getFloat32(o + k * 4, true); } return out; } }
+  const txt = new TextDecoder().decode(buf); if (!/facet/i.test(txt)) throw new Error('Not an STL file');
+  const v = [], re = /vertex\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)/g; let m; while ((m = re.exec(txt))) v.push(+m[1], +m[2], +m[3]);
+  return new Float32Array(v.slice(0, v.length - v.length % 9));
+}
+function stlBinary(soup, name) {
+  const n = soup.length / 9, buf = new ArrayBuffer(84 + n * 50), dv = new DataView(buf), head = ('StlCutUp ' + name).slice(0, 79);
+  for (let i = 0; i < head.length; i++) dv.setUint8(i, head.charCodeAt(i) & 127); dv.setUint32(80, n, true);
+  for (let t = 0; t < n; t++) {
+    const o = t * 9, a = [soup[o], soup[o + 1], soup[o + 2]], b = [soup[o + 3], soup[o + 4], soup[o + 5]], c = [soup[o + 6], soup[o + 7], soup[o + 8]];
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; let nx = u[1] * w[2] - u[2] * w[1], ny = u[2] * w[0] - u[0] * w[2], nz = u[0] * w[1] - u[1] * w[0]; const l = Math.hypot(nx, ny, nz) || 1;
+    let p = 84 + t * 50; dv.setFloat32(p, nx / l, true); dv.setFloat32(p + 4, ny / l, true); dv.setFloat32(p + 8, nz / l, true); p += 12;
+    for (let k = 0; k < 9; k++) dv.setFloat32(p + k * 4, soup[o + k], true);
+  }
+  return buf;
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files) { // store-only ZIP
+  const parts = [], central = []; let off = 0; const enc = new TextEncoder();
+  for (const f of files) {
+    const nm = enc.encode(f.name), data = new Uint8Array(f.data), crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+    parts.push(h.buffer, nm, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    central.push(c.buffer, nm); off += 30 + nm.length + data.length;
+  }
+  const csize = central.reduce((s, b) => s + b.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
+}
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+$('zipBtn').onclick = () => { if (!S.pieces) return; download(zip(S.pieces.map(p => ({ name: p.name + '.stl', data: stlBinary(p.soup, p.name) }))), `${S.name || 'model'}_${counts().join('x')}_blocks.zip`); };
+
+// ---------- loading ----------
+function loadSoup(soup, name) {
+  if (!soup.length) { status('The file has no triangles.'); return; }
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < soup.length; i += 3) for (let k = 0; k < 3; k++) { const v = soup[i + k]; if (v < mn[k]) mn[k] = v; if (v > mx[k]) mx[k] = v; }
+  for (let i = 0; i < soup.length; i += 3) for (let k = 0; k < 3; k++) soup[i + k] -= mn[k];
+  S.base = soup; S.baseSize = mx.map((v, k) => v - mn[k]); S.name = name.replace(/\.stl$/i, '').replace(/[^\w.-]+/g, '_'); S.scale = [1, 1, 1]; S.pieces = null; S.cutKey = '';
+  S.max = S.baseSize.map(s => s / 3);
+  $('fileBox').hidden = false; $('fileName').textContent = name; $('empty').hidden = true;
+  refresh(true); fitView(ISO);
+  status(`Loaded ${name}: ${(soup.length / 9).toLocaleString('en')} triangles.`);
+}
+async function openFile(f) { if (!f) return; status('Reading ' + f.name + '…'); try { loadSoup(parseSTL(await f.arrayBuffer()), f.name); } catch (e) { status('Could not read ' + f.name + ': ' + e.message); } }
+$('drop').onclick = () => $('file').click(); $('drop').onkeydown = e => (e.key === 'Enter' || e.key === ' ') && $('file').click();
+$('file').onchange = e => openFile(e.target.files[0]);
+for (const el of [$('drop'), $('view')]) { el.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); }); el.addEventListener('dragleave', () => $('drop').classList.remove('over')); el.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); openFile(e.dataTransfer.files[0]); }); }
+$('demo').onclick = () => { const g = new THREE.TorusKnotGeometry(55, 20, 240, 36, 2, 3).toNonIndexed(); g.rotateX(Math.PI / 2); loadSoup(new Float32Array(g.attributes.position.array), 'demo_knot.stl'); };
+
+// ---------- UI: size, scale, blocks ----------
+function baseInfo() { if (!S.base) return ''; const sz = size(), n = counts(); return `${sz.map(v => fmt(v)).join(' × ')} ${S.unit} · ${n.join(' × ')} = ${n[0] * n[1] * n[2]} blocks`; }
+function refresh(geom) {
+  document.querySelectorAll('.uLbl').forEach(e => e.textContent = S.unit);
+  const sz = size(), n = counts();
+  for (let i = 0; i < 3; i++) {
+    if (document.activeElement !== $('sz' + i)) $('sz' + i).value = S.base ? fmt(sz[i], S.unit === 'cm' ? 4 : 3) : '';
+    if (document.activeElement !== $('sp' + i)) $('sp' + i).value = S.base ? +(S.scale[i] * 100).toFixed(4) : '';
+    if (document.activeElement !== $('mx' + i)) $('mx' + i).value = S.base ? fmt(S.max[i], S.unit === 'cm' ? 4 : 3) : '';
+    $('n' + i).textContent = n[i]; $('bk' + i).textContent = S.base ? fmt(sz[i] / n[i], 1) + ' ' + S.unit : '';
+  }
+  $('modelNote').textContent = S.base ? `Original: ${S.baseSize.map(v => fmt(v)).join(' × ')} ${S.unit} · ${(S.base.length / 9).toLocaleString('en')} triangles` : 'Load an STL model.';
+  $('info').textContent = baseInfo();
+  if (geom) rebuildWhole();
+  rebuildGrid(); center(); buildBed(); showMode(); renderList(0);
+  if (S.view === 'cut') scheduleCut();
+}
+function setScaleAxis(i, s) { if (!(s > 0) || !isFinite(s)) return; if ($('lock').checked) S.scale = [s, s, s].map((v, k) => k === i ? v : S.scale[k] * s / S.scale[i]); else S.scale[i] = s; refresh(true); fitSoon(); }
+for (let i = 0; i < 3; i++) {
+  $('sz' + i).addEventListener('change', e => { const mm = +e.target.value * uf(); if (mm > 0 && S.baseSize[i] > 0) setScaleAxis(i, mm / S.baseSize[i]); });
+  $('sp' + i).addEventListener('change', e => setScaleAxis(i, +e.target.value / 100));
+  $('mx' + i).addEventListener('change', e => { const mm = +e.target.value * uf(); if (mm > 0) { S.max[i] = mm; refresh(); } });
+}
+$('lock').onchange = () => { if ($('lock').checked) { const s = S.scale[0]; S.scale = [s, s, s]; refresh(true); } };
+$('scaleReset').onclick = () => { S.scale = [1, 1, 1]; refresh(true); fitView(); };
+[25, 50, 75, 150, 200, 400].forEach(p => { const b = document.createElement('button'); b.textContent = p + ' %'; b.onclick = () => { S.scale = S.scale.map(() => p / 100); $('lock').checked = true; refresh(true); fitView(); }; $('scaleChips').appendChild(b); });
+document.querySelectorAll('.step button').forEach(b => b.onclick = () => { if (!S.base) return; const i = +b.dataset.ax, n = Math.max(1, Math.min(50, counts()[i] + +b.dataset.d)); S.max[i] = size()[i] / n; refresh(); });
+PRESETS.forEach(([label, mm, n]) => { const b = document.createElement('button'); b.textContent = label; b.title = mm ? `Max block ${mm.join(' × ')} mm` : `${n.join(' × ')} equal blocks`; b.onclick = () => { if (!S.base) return; S.max = mm ? mm.slice() : size().map((s, i) => s / n[i]); refresh(); fitSoon(); }; $('presets').appendChild(b); });
+document.querySelectorAll('#unitSeg button').forEach(b => b.onclick = () => { S.unit = b.dataset.u; document.querySelectorAll('#unitSeg button').forEach(x => x.classList.toggle('on', x === b)); refresh(); if (S.pieces) renderList(0); });
+document.querySelectorAll('#viewMode button').forEach(b => b.onclick = () => { S.view = b.dataset.v; document.querySelectorAll('#viewMode button').forEach(x => x.classList.toggle('on', x === b)); setHover(-1); showMode(); renderList(0); if (S.view === 'cut') runCut(); fitSoon(); });
+$('gap').oninput = () => { $('gapOut').textContent = $('gap').value + '%'; showMode(); buildBed(); };
+$('gap').onchange = () => fitView();
+$('showGrid').onchange = showMode; $('showBed').onchange = () => { bed.visible = axesHelper.visible = $('showBed').checked; };
+$('vIso').onclick = () => fitView(ISO); $('vTop').onclick = () => fitView(TOP); $('vFront').onclick = () => fitView(FRONT); $('vFit').onclick = () => fitView();
+resize(); loop(); refresh();
+window.__stlcutup = { S, loadSoup, runCut };
+</script></html>
