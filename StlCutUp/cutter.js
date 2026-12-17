@@ -47,7 +47,7 @@ export function makeInsideTest(soup) {
 
 /**
  * Split soup by plane coord[axis] = c.
- * joint (optional): { type:'cube', a (cube edge, mm), gap, spacing, margin, planes (all grid planes), insideTest }
+ * joint (optional): { type:'cube', a (cube edge, mm), gap, margin, planes (all grid planes), insideTest }
  * Returns { neg, pos, open, pins:[{c:[x,y,z], axis}] }.
  */
 // Split triangles by the plane; directed segments are the outline of the negative side's cap (normal +axis).
@@ -212,7 +212,6 @@ function placePins(o, axis, c, U, V, J) {
   const a = J.a, depth = a * Math.sqrt(3) / 2, m = J.margin, r = a * Math.sqrt(2 / 3) + m; // r: widest reach of the cube corner around the axis
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
   for (const p of o.uv) { if (p[0] < u0) u0 = p[0]; if (p[0] > u1) u1 = p[0]; if (p[1] < v0) v0 = p[1]; if (p[1] > v1) v1 = p[1]; }
-  if (u1 - u0 < 2 * r || v1 - v0 < 2 * r) return [];
   const pa = J.planes[axis];
   const prev = Math.max(-Infinity, ...pa.filter(p => p < c - 0.05)), next = Math.min(Infinity, ...pa.filter(p => p > c + 0.05));
   if (c - prev < depth + m || next - c < depth + m) return [];
@@ -230,16 +229,20 @@ function placePins(o, axis, c, U, V, J) {
     for (const p of tests) { if (Math.abs(p[axis] - c) < 1e-6) continue; if (!J.insideTest(p[0], p[1], p[2])) return false; }
     return true;
   };
-  const pick = (S) => {
-    const res = [], cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, nu = Math.floor((u1 - u0) / 2 / S), nv = Math.floor((v1 - v0) / 2 / S);
-    const cand = [];
-    for (let i = -nu; i <= nu; i++) for (let j = -nv; j <= nv; j++) cand.push([cu + i * S, cv + j * S]);
-    cand.sort((p, q) => Math.hypot(p[0] - cu, p[1] - cv) - Math.hypot(q[0] - cu, q[1] - cv));
-    for (const pt of cand) { if (res.some(q => Math.hypot(q[0] - pt[0], q[1] - pt[1]) < Math.max(S, 2 * r) - 1e-6)) continue; if (ok(pt)) res.push(pt); }
-    return res;
-  };
-  let res = pick(Math.max(J.spacing, 2 * r));
-  if (!res.length) { const f = pick(Math.max(r * 0.75, 1)); if (f.length) res = [f[0]]; }
+  // Exactly one pin per mating face: the cut region is split by the other grid planes into the faces between
+  // two blocks; each face gets one pin, as close to its centre as possible where the whole pocket stays inside.
+  const ivals = (pl, lo, hi) => { const cuts = pl.filter(p => p > lo && p < hi), e = [lo, ...cuts, hi], out = []; for (let i = 0; i < e.length - 1; i++) out.push([e[i], e[i + 1]]); return out; };
+  const inRegion = pt => { if (!inside(pt, o.uv)) return false; for (const h of o.holes) if (inside(pt, h.uv)) return false; return true; };
+  const res = [];
+  for (const [ua, ub] of ivals(J.planes[U], u0, u1)) for (const [va, vb] of ivals(J.planes[V], v0, v1)) {
+    const st = Math.max(0.25, Math.min(ub - ua, vb - va) / 40), pts = [];
+    for (let u = ua + st / 2; u < ub; u += st) for (let v = va + st / 2; v < vb; v += st) if (inRegion([u, v])) pts.push([u, v]);
+    if (!pts.length) continue;
+    let cu = 0, cv = 0; for (const q of pts) { cu += q[0]; cv += q[1]; } cu /= pts.length; cv /= pts.length; // centre of this face
+    pts.push([cu, cv]); pts.sort((p, q) => Math.hypot(p[0] - cu, p[1] - cv) - Math.hypot(q[0] - cu, q[1] - cv));
+    let found = false; if (ub - ua >= 2 * r && vb - va >= 2 * r) for (const pt of pts) if (ok(pt)) { res.push(pt); found = true; break; }
+    if (!found && pts.length * st * st > 4 * r * r) J.missed.n++; // a face big enough to want a pin, but none fits safely
+  }
   return res;
 }
 
@@ -264,11 +267,11 @@ export function weld(soup, tol = 1e-3) {
 
 /**
  * Cut soup into a grid. planes = [xs[], ys[], zs[]] (interior plane coordinates, ascending).
- * joint: null | { type:'cube', a, gap, spacing, margin }
+ * joint: null | { type:'cube', a, gap, margin }
  * Returns pieces [{ idx:[i,j,k], soup }] (empty cells dropped), pins [{c, axis}] and total open outlines.
  */
 export function cutGrid(soup, planes, progress, joint) {
-  const J = joint && joint.type === 'cube' ? { ...joint, planes, insideTest: makeInsideTest(soup) } : null;
+  const J = joint && joint.type === 'cube' ? { ...joint, planes, insideTest: makeInsideTest(soup), missed: { n: 0 } } : null;
   let cells = [{ idx: [0, 0, 0], soup }], open = 0, done = 0; const pins = [];
   const total = planes[0].length + planes[1].length + planes[2].length || 1;
   for (let axis = 0; axis < 3; axis++) {
@@ -294,7 +297,7 @@ if (typeof window === 'undefined' && typeof self !== 'undefined') {
     const { id, soup, planes, joint } = e.data;
     try {
       const r = cutGrid(soup, planes, p => self.postMessage({ id, progress: p }), joint);
-      self.postMessage({ id, pieces: r.pieces, open: r.open, pins: r.pins }, r.pieces.map(p => p.soup.buffer));
+      self.postMessage({ id, pieces: r.pieces, open: r.open, pins: r.pins, missed: r.missed }, r.pieces.map(p => p.soup.buffer));
     } catch (err) { self.postMessage({ id, error: String(err && err.message || err) }); }
   };
 }
