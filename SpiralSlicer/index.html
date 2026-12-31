@@ -1,0 +1,216 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpiralSlicer</title><style>
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%}body{margin:0;background:#101217;color:#e9edf4;font:14px system-ui;display:flex;flex-direction:column}
+header{flex:none;padding:8px 18px;border-bottom:1px solid #303541;display:flex;align-items:center;gap:15px;flex-wrap:wrap}h1{font-size:20px;margin:0}small,.muted{color:#9ba5b6}a{color:#8fbaff}
+button,select,input{accent-color:#75a7ff;font:inherit}button,select{background:#242a35;color:inherit;border:1px solid #404959;border-radius:7px;padding:6px 10px;cursor:pointer}button:hover{background:#354359}button:disabled{opacity:.45;cursor:default}
+#drop{border:1px dashed #596b86;border-radius:9px;padding:9px 16px;cursor:pointer;flex:1;text-align:center;min-width:200px}#drop.over{background:#243d64}
+#fileBox{min-width:0;max-width:38%;padding:6px 12px;border-left:3px solid #75a7ff;background:#1b2433;border-radius:0 8px 8px 0}#fileBox small{display:block;font-size:11px}#fileName{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,26vw,400px)}section{display:flex;flex-direction:column;min-height:0;min-width:0;padding:10px 14px}aside{border-left:1px solid #303541;padding:12px 14px;overflow:auto;min-height:0}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.seg{display:flex}.seg button{border-radius:0;padding:6px 14px}.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0}.seg button+button{border-left:0}.seg button.on{background:#2b4a7a;border-color:#5c86c4}
+#view{position:relative;flex:1 1 auto;min-height:260px;background:#161a22;border:1px solid #303541;border-radius:10px;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;color:#aab5c7}#info{position:absolute;left:12px;bottom:10px;font-size:12px;color:#aab5c7;background:#101217cc;padding:6px 9px;border-radius:6px;pointer-events:none}#info:empty{display:none}
+#busy{position:absolute;right:12px;top:10px;font-size:12px;background:#2b4a7a;padding:5px 10px;border-radius:6px}
+#sliders{display:grid;grid-template-columns:auto minmax(0,1fr) 130px;gap:6px 10px;align-items:center;margin-top:8px;font-size:13px}#sliders input{width:100%}#sliders output{font-variant-numeric:tabular-nums;color:#aab5c7}
+.legend{display:flex;align-items:center;gap:8px;font-size:12px;color:#aab5c7}.legend i{width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)}.legend b{width:8px;height:8px;border-radius:50%;background:#ff4d4d;margin-left:6px}
+#status{margin-top:8px;font-size:12px;color:#aab5c7}
+.card{background:#1a2230;border:1px solid #3a4a63;border-radius:10px;padding:10px 12px 12px;margin-bottom:14px}.card h2{font-size:14px;margin:0 0 8px}
+.g{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6px 8px;align-items:center;font-size:13px}.g>label{color:#aab5c7}
+.num{display:flex;align-items:center;gap:4px;min-width:0}.num input{flex:1;min-width:0;width:50px;background:#242a35;color:inherit;border:1px solid #404959;border-radius:6px;padding:6px;font-variant-numeric:tabular-nums}.num span{font-size:11px;color:#9ba5b6;min-width:26px}
+.row{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;flex-wrap:wrap}.row button{padding:4px 9px}.note{font-size:12px;color:#aab5c7;margin-top:8px;line-height:1.45}.warn{color:#ff9a7a}
+button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;font-weight:600}select{width:100%}details{margin-top:10px}summary{cursor:pointer;font-size:13px;color:#aab5c7;margin-bottom:8px}
+#res{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}#res span:nth-child(odd){color:#9ba5b6}
+@media(max-width:780px){body{display:block;height:auto}main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;border-top:1px solid #303541}#view{height:55vh;flex:none}#fileBox{max-width:100%;order:3;flex-basis:100%}}
+</style>
+<header><div><h1>SpiralSlicer</h1><small>Solid layers printed from the middle outwards · local, no uploads · <a href="../">G-code Inspector</a> · <a href="../StlCutUp/">StlCutUp</a></small></div>
+<div id="fileBox" hidden><small>Model</small><div id="fileName"></div></div>
+<div id="drop" tabindex="0" role="button">Drop an STL or 3MF here or click to open</div><input id="file" type="file" accept=".stl,.3mf" hidden><button id="demo">Load demo</button></header>
+<main><section>
+<div class="toolbar"><div class="seg" id="tabs"><button data-v="model" class="on">Model</button><button data-v="layers" disabled>Layers</button></div><button id="vFit">Fit</button>
+<div class="legend" id="legend" hidden>first <i></i> last <b></b> new start</div></div>
+<div id="view"><canvas id="c3"></canvas><canvas id="c2" hidden></canvas><div id="empty">Drop an STL or 3MF file to begin<br><small>or load the demo lever</small></div><div id="busy" hidden></div><div id="info"></div></div>
+<div id="sliders" hidden><label for="sL">Layer</label><input id="sL" type="range" min="1" max="1" value="1"><output id="oL"></output><label for="sP">Progress</label><input id="sP" type="range" min="0" max="1000" value="1000"><output id="oP"></output></div>
+<div id="status" role="status">Ready.</div>
+</section><aside>
+<div class="card"><h2>Model</h2><div class="g"><label for="scale">Scale</label><span class="num"><input id="scale" type="number" min="1" step="any" value="100"><span>%</span></span></div>
+<div class="row"><span class="muted">Turn 90°</span><button data-rot="0">X</button><button data-rot="1">Y</button><button data-rot="2">Z</button></div><div class="note" id="modelNote">Load a model.</div></div>
+<div class="card"><h2>Spiral</h2><div class="g">
+<label for="pattern">Pattern</label><select id="pattern"><option value="auto">Auto</option><option value="arch">Archimedean spiral</option><option value="contour">Follow shape</option></select>
+<label for="width">Line width</label><span class="num"><input id="width" type="number" step="0.01" min="0.2" max="1.2"><span>mm</span></span>
+<label for="layer">Layer height</label><span class="num"><input id="layer" type="number" step="0.02" min="0.05" max="0.6"><span>mm</span></span></div>
+<div class="note" id="patNote"></div>
+<details><summary>Spiral centre, outline, brim</summary><div class="g">
+<label for="cmode">Spiral centre</label><select id="cmode"><option value="auto">Auto</option><option value="man">Set X, Y</option></select>
+<label for="cx" class="cxy" hidden title="Measured from the lower left corner of the model">Centre X</label><span class="num cxy" hidden><input id="cx" type="number" step="any"><span>mm</span></span>
+<label for="cy" class="cxy" hidden title="Measured from the lower left corner of the model">Centre Y</label><span class="num cxy" hidden><input id="cy" type="number" step="any"><span>mm</span></span>
+<label for="walls" title="Lines that follow the outline where a spiral is cut by it">Outline walls</label><span class="num"><input id="walls" type="number" step="1" min="1" max="5"><span>×</span></span>
+<label for="brim">Brim</label><span class="num"><input id="brim" type="number" step="1" min="0" max="20"><span>mm</span></span></div></details></div>
+<div class="card"><h2>Printer</h2><div class="g">
+<label for="printer">Printer</label><select id="printer"></select>
+<label for="temp">Nozzle</label><span class="num"><input id="temp" type="number" min="150" max="300"><span>°C</span></span>
+<label for="bedTemp">Bed</label><span class="num"><input id="bedTemp" type="number" min="0" max="120"><span>°C</span></span></div>
+<details><summary>Speed, cooling, retraction</summary><div class="g">
+<label for="speed">Speed</label><span class="num"><input id="speed" type="number" min="5" max="200"><span>mm/s</span></span>
+<label for="outerSpeed">Outline</label><span class="num"><input id="outerSpeed" type="number" min="5" max="200"><span>mm/s</span></span>
+<label for="firstSpeed">First layer</label><span class="num"><input id="firstSpeed" type="number" min="5" max="100"><span>mm/s</span></span>
+<label for="airSpeed">Overhangs</label><span class="num"><input id="airSpeed" type="number" min="3" max="100"><span>mm/s</span></span>
+<label for="minLayer" title="Shorter layers are slowed down, then the nozzle waits beside the part">Min layer time</label><span class="num"><input id="minLayer" type="number" min="0" max="60"><span>s</span></span>
+<label for="fan">Fan</label><span class="num"><input id="fan" type="number" min="0" max="100"><span>%</span></span>
+<label for="fanMax">Fan, overhangs and small layers</label><span class="num"><input id="fanMax" type="number" min="0" max="100"><span>%</span></span>
+<label for="retract">Retraction</label><span class="num"><input id="retract" type="number" min="0" max="10" step="0.1"><span>mm</span></span>
+<label for="retractSpeed">Retraction speed</label><span class="num"><input id="retractSpeed" type="number" min="5" max="100"><span>mm/s</span></span>
+<label for="flow">Flow</label><span class="num"><input id="flow" type="number" min="50" max="150"><span>%</span></span></div></details>
+<div class="note">Changing the printer loads its PLA values.</div></div>
+<div class="card"><h2>G-code</h2><div id="res"></div><div id="warns"></div>
+<button class="wide" id="slice" disabled>Slice</button><button class="wide" id="dl" disabled>⬇ Download G-code</button><button class="wide" id="insp" disabled>Open in G-code Inspector</button></div>
+</aside></main>
+<script type="importmap">{"imports":{"three":"../StlCutUp/three-bundle.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three';
+import { makeJobs, gcode } from './slicer.js';
+const $ = id => document.getElementById(id), status = t => $('status').textContent = t;
+const PRINTERS = {
+  ender: { name: 'Ender-3 Pro (direct)', bed: [220, 220, 250], purge: [3, 20, 3, 120], park: [110, 200], def: { temp: 210, bedTemp: 60, retract: 1, retractSpeed: 35, outerSpeed: 25 } },
+  chiron: { name: 'Chiron (BIQU H2)', bed: [400, 400, 450], purge: [140, 60, 260, 60], park: [5, 380], la: .1, def: { temp: 190, bedTemp: 60, retract: .6, retractSpeed: 25, outerSpeed: 20 } }
+};
+const BASE = { printer: 'ender', pattern: 'auto', width: .45, layer: .2, cmode: 'auto', cx: 0, cy: 0, walls: 1, brim: 0, speed: 40, firstSpeed: 20, airSpeed: 10, minLayer: 10, fan: 40, fanMax: 100, flow: 100, ...PRINTERS.ender.def };
+const KEYS = Object.keys(BASE);
+const NOTE = { auto: 'Compact sections (shafts, threads) get the Archimedean spiral, long ones (levers) follow the shape. Chosen for every layer.', arch: 'One spiral around the centre of each section. Where the outline cuts it, an outline wall closes it last.', contour: 'Lines follow the outline, from the middle line of the part outwards. Rings around holes come first.' };
+for (const [k, p] of Object.entries(PRINTERS)) $('printer').add(new Option(p.name, k));
+let cfg = { ...BASE }; try { cfg = { ...BASE, ...JSON.parse(localStorage.getItem('spiralslicer') || '{}') }; } catch (e) { } if (!PRINTERS[cfg.printer]) cfg.printer = 'ender'; cfg.cmode = 'auto';
+const M = { name: '', src: null, soup: null, size: [0, 0, 0], layers: null, sec: null, g: null };
+function showCfg() { for (const k of KEYS) if (document.activeElement !== $(k) || $(k).tagName === 'SELECT') $(k).value = cfg[k]; $('patNote').textContent = NOTE[cfg.pattern]; document.querySelectorAll('.cxy').forEach(e => e.hidden = cfg.cmode !== 'man'); try { localStorage.setItem('spiralslicer', JSON.stringify(cfg)); } catch (e) { } }
+for (const k of KEYS) $(k).addEventListener('change', () => {
+  const el = $(k);
+  if (el.tagName === 'SELECT') { cfg[k] = el.value; if (k === 'printer') Object.assign(cfg, PRINTERS[cfg.printer].def); if (k === 'cmode') { cfg.cx = +(M.size[0] / 2).toFixed(2); cfg.cy = +(M.size[1] / 2).toFixed(2); } }
+  else { let v = parseFloat(el.value); if (!isFinite(v)) v = BASE[k]; if (el.min !== '') v = Math.max(+el.min, v); if (el.max !== '') v = Math.min(+el.max, v); if (k === 'walls') v = Math.round(v); cfg[k] = v; el.value = v; }
+  showCfg(); if (k === 'printer') drawBed(); stale();
+});
+
+// ---------- 3D model view ----------
+const c3 = $('c3'), c2 = $('c2'); let renderer = null;
+try { renderer = new THREE.WebGLRenderer({ canvas: c3, antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); } catch (e) { $('empty').innerHTML = 'WebGL is not available, so the 3D view is off.<br><small>Slicing and the layer preview still work.</small>'; }
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x161a22);
+const cam = new THREE.PerspectiveCamera(40, 1, .1, 10000); cam.up.set(0, 0, 1); const ctl = new OrbitControls(cam, c3);
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x30343c, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(1, -1.4, 2); scene.add(sun);
+const bedG = new THREE.Group(), modG = new THREE.Group(); scene.add(bedG, modG);
+const draw3 = () => { if (renderer && !c3.hidden) renderer.render(scene, cam); }; ctl.addEventListener('change', draw3);
+function resize() { const r = $('view').getBoundingClientRect(); if (renderer) renderer.setSize(r.width, r.height, false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); const d = Math.min(2, devicePixelRatio); c2.width = r.width * d; c2.height = r.height * d; draw3(); draw2(); }
+new ResizeObserver(resize).observe($('view'));
+function drawBed() {
+  bedG.clear(); const [x, y] = PRINTERS[cfg.printer].bed, p = [], q = []; for (let i = 0; i <= x; i += 10) (i % 50 ? p : q).push(i - x / 2, -y / 2, 0, i - x / 2, y / 2, 0); for (let i = 0; i <= y; i += 10) (i % 50 ? p : q).push(-x / 2, i - y / 2, 0, x / 2, i - y / 2, 0);
+  for (const [a, c] of [[p, 0x262c38], [q, 0x46526a]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); bedG.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: c }))); } draw3();
+}
+function fit3() { const s = M.soup ? M.size : [100, 100, 30], r = Math.hypot(...s) / 2, d = r / Math.sin(THREE.MathUtils.degToRad(20)) * 1.1; ctl.target.set(0, 0, s[2] / 2); cam.position.set(0, 0, s[2] / 2).addScaledVector(new THREE.Vector3(.5, -1.2, .8).normalize(), d); cam.near = d / 100; cam.far = d * 30; cam.updateProjectionMatrix(); ctl.update(); draw3(); }
+
+// ---------- layer view ----------
+const VIR = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]], NC = 48, LUT = Array.from({ length: NC }, (_, i) => { const t = i / (NC - 1) * 4, k = Math.min(3, Math.floor(t)), f = t - k; return `rgb(${VIR[k].map((v, j) => Math.round(v + (VIR[k + 1][j] - v) * f)).join()})`; });
+const V = { s: 1, x: 0, y: 0, q: 0 };
+function fit2(here) { // the whole model, or only the shown layer
+  let a = [0, 0], b = M.size; const P = here && M.sec ? (M.sec[+$('sL').value - 1] || []).flatMap(e => e.o) : [];
+  if (P.length) { a = [Infinity, Infinity]; b = [-Infinity, -Infinity]; for (const q of P) { const v = [q.X / 1e4, q.Y / 1e4]; for (const k of [0, 1]) { a[k] = Math.min(a[k], v[k]); b[k] = Math.max(b[k], v[k]); } } }
+  V.s = Math.min(c2.width / ((b[0] - a[0]) * 1.12 || 1), c2.height / ((b[1] - a[1]) * 1.12 || 1)); V.x = c2.width / 2 - (a[0] + b[0]) / 2 * V.s; V.y = c2.height / 2 + (a[1] + b[1]) / 2 * V.s; draw2();
+}
+function draw2() { if (!V.q && !c2.hidden) V.q = requestAnimationFrame(paint2); }
+function paint2() {
+  V.q = 0; const x = c2.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#161a22'; x.fillRect(0, 0, c2.width, c2.height); if (!M.layers) return;
+  const li = +$('sL').value - 1, L = M.layers[li], isl = M.sec[li] || []; x.setTransform(V.s, 0, 0, -V.s, V.x, V.y);
+  const outline = () => { x.beginPath(); for (const e of isl) for (const p of [e.o, ...e.h]) p.forEach((q, i) => i ? x.lineTo(q.X / 1e4, q.Y / 1e4) : x.moveTo(q.X / 1e4, q.Y / 1e4)), x.closePath(); };
+  outline(); x.fillStyle = '#222a38'; x.fill('evenodd');
+  let total = 0, l = 0; const lens = []; if (L) for (const r of L.runs) for (let i = 5; i < r.length; i += 5) { const d = Math.hypot(r[i] - r[i - 5], r[i + 1] - r[i - 4]); lens.push(d); total += d; }
+  const stop = total * $('sP').value / 1000, starts = []; let k = 0, tip = null; x.lineCap = x.lineJoin = 'round';
+  if (L) out: for (const r of L.runs) {
+    if (l >= stop) break; starts.push([r[0], r[1]]); let a = [r[0], r[1]], cur = null; const flush = () => { if (cur) x.stroke(); cur = null; };
+    for (let i = 5; i < r.length; i += 5, k++) {
+      const c = Math.min(NC - 1, Math.floor(l / total * NC)), w = Math.round(r[i + 2] * 50) / 50, key = c + '_' + w; let b = [r[i], r[i + 1]], end = false;
+      if (l + lens[k] > stop) { const t = (stop - l) / lens[k]; b = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; end = true; }
+      if (cur !== key) { flush(); x.beginPath(); x.moveTo(...a); x.lineWidth = Math.max(w - .035, .05); x.strokeStyle = LUT[c]; cur = key; } x.lineTo(...b); l += lens[k]; a = tip = b; if (end) { flush(); break out; }
+    } flush();
+  }
+  outline(); x.strokeStyle = '#cfd8e6'; x.lineWidth = 1 / V.s; x.stroke();
+  x.fillStyle = '#ff4d4d'; for (const p of starts) { x.beginPath(); x.arc(...p, Math.min(4 * devicePixelRatio / V.s, .35), 0, 7); x.fill(); }
+  if (tip && stop < total) { x.strokeStyle = '#fff'; x.lineWidth = 1.5 / V.s; x.beginPath(); x.arc(...tip, .5, 0, 7); x.stroke(); }
+  $('oL').textContent = `${li + 1} / ${M.layers.length}  ${((li + 1) * M.o.layer).toFixed(2)} mm`; $('oP').textContent = Math.round($('sP').value / 10) + ' %'; $('info').textContent = L ? `${starts.length} start${starts.length === 1 ? '' : 's'}, ${(total / 1000).toFixed(2)} m of lines` : 'Empty layer';
+}
+$('sL').oninput = $('sP').oninput = draw2;
+c2.addEventListener('wheel', e => { e.preventDefault(); const r = c2.getBoundingClientRect(), k = c2.width / r.width; zoom((e.clientX - r.left) * k, (e.clientY - r.top) * k, Math.exp(-e.deltaY * .0015)); }, { passive: false });
+function zoom(px, py, f) { f = Math.max(.5 / V.s, Math.min(4000 / V.s, f)); V.x = px + (V.x - px) * f; V.y = py + (V.y - py) * f; V.s *= f; draw2(); }
+const ptr = new Map(); c2.onpointerdown = e => { c2.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); }; c2.onpointerup = c2.onpointercancel = e => ptr.delete(e.pointerId);
+c2.onpointermove = e => { const o = ptr.get(e.pointerId); if (!o) return; const r = c2.getBoundingClientRect(), k = c2.width / r.width, n = [e.clientX, e.clientY]; if (ptr.size === 2) { const q = [...ptr].find(([i]) => i !== e.pointerId)[1]; zoom((q[0] - r.left) * k, (q[1] - r.top) * k, Math.hypot(n[0] - q[0], n[1] - q[1]) / Math.max(1, Math.hypot(o[0] - q[0], o[1] - q[1]))); } else { V.x += (n[0] - o[0]) * k; V.y += (n[1] - o[1]) * k; draw2(); } ptr.set(e.pointerId, n); };
+function tab(v) { document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); c3.hidden = v !== 'model'; c2.hidden = v === 'model'; $('legend').hidden = $('sliders').hidden = v === 'model'; $('info').textContent = ''; resize(); }
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.v)); $('vFit').onclick = () => c3.hidden ? fit2(true) : fit3();
+
+// ---------- reading files ----------
+function parseSTL(buf) {
+  const d = new DataView(buf); if (buf.byteLength >= 84) { const n = d.getUint32(80, true); if (84 + n * 50 === buf.byteLength || (n && 84 + n * 50 < buf.byteLength && !/^\s*solid/.test(new TextDecoder().decode(buf.slice(0, 80))))) { const o = new Float32Array(n * 9); for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) o[i * 9 + k] = d.getFloat32(84 + i * 50 + 12 + k * 4, true); return o; } }
+  const o = [], re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g, t = new TextDecoder().decode(buf); let m; while (m = re.exec(t)) o.push(+m[1], +m[2], +m[3]); return new Float32Array(o.slice(0, o.length - o.length % 9));
+}
+async function unzip(buf) {
+  const d = new DataView(buf), td = new TextDecoder(), files = {}; let e = buf.byteLength - 22; while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('not a 3MF (ZIP) file');
+  let p = d.getUint32(e + 16, true); for (let i = d.getUint16(e + 10, true); i--;) { const m = d.getUint16(p + 10, true), cs = d.getUint32(p + 20, true), nl = d.getUint16(p + 28, true), xl = d.getUint16(p + 30, true), cl = d.getUint16(p + 32, true), at = d.getUint32(p + 42, true), nm = td.decode(new Uint8Array(buf, p + 46, nl)); p += 46 + nl + xl + cl; if (!/\.model$/i.test(nm)) continue; const s = at + 30 + d.getUint16(at + 26, true) + d.getUint16(at + 28, true), raw = new Blob([new Uint8Array(buf, s, cs)]); files['/' + nm.replace(/^\//, '')] = m ? await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : await raw.text(); }
+  return files;
+}
+async function parse3MF(buf) {
+  const files = await unzip(buf), docs = {}; for (const k in files) docs[k] = new DOMParser().parseFromString(files[k], 'application/xml');
+  const main = Object.keys(docs).find(k => /3dmodel\.model$/i.test(k)) || Object.keys(docs)[0]; if (!main) throw new Error('no model inside');
+  const unit = { micron: .001, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 }[docs[main].documentElement.getAttribute('unit')] || 1, kids = (n, t) => [...n.getElementsByTagNameNS('*', t)], path = (n, f) => { const a = [...n.attributes].find(a => a.localName === 'path'); return a ? a.value : f; };
+  const T = n => { const a = (n.getAttribute('transform') || '').trim().split(/\s+/).map(Number); return a.length === 12 ? a : [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; }, ap = (m, [x, y, z]) => [x * m[0] + y * m[3] + z * m[6] + m[9], x * m[1] + y * m[4] + z * m[7] + m[10], x * m[2] + y * m[5] + z * m[8] + m[11]], out = [];
+  const add = (file, id, chain, depth) => { const ob = docs[file] && kids(docs[file], 'object').find(o => o.getAttribute('id') === id); if (!ob || depth > 8 || /support/i.test(ob.getAttribute('type') || '')) return; const mesh = kids(ob, 'mesh')[0]; if (mesh) { const v = kids(mesh, 'vertex').map(q => chain.reduce((p, m) => ap(m, p), [+q.getAttribute('x'), +q.getAttribute('y'), +q.getAttribute('z')])); for (const t of kids(mesh, 'triangle')) for (const k of ['v1', 'v2', 'v3']) { const q = v[+t.getAttribute(k)]; out.push(q[0] * unit, q[1] * unit, q[2] * unit); } } for (const c of kids(ob, 'component')) add(path(c, file), c.getAttribute('objectid'), [T(c), ...chain], depth + 1); };
+  const items = kids(docs[main], 'item').filter(i => i.getAttribute('printable') !== '0'); if (items.length) for (const i of items) add(path(i, main), i.getAttribute('objectid'), [T(i)], 0); else for (const o of kids(docs[main], 'object')) add(main, o.getAttribute('id'), [], 0);
+  return new Float32Array(out);
+}
+function setModel(src, name) { if (!src.length) { status('The file has no triangles.'); return; } M.src = src; M.name = name.replace(/\.(stl|3mf)$/i, '').replace(/[^\w.-]+/g, '_'); $('scale').value = 100; $('fileBox').hidden = false; $('fileName').textContent = name; $('empty').hidden = !!renderer; cfg.cmode = 'auto'; showCfg(); place(); fit3(); status(`Loaded ${name}: ${(src.length / 9).toLocaleString('en')} triangles.`); }
+function place() {
+  const s = Math.max(.01, (+$('scale').value || 100) / 100), a = Float32Array.from(M.src, v => v * s), mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < a.length; i++) { const k = i % 3; if (a[i] < mn[k]) mn[k] = a[i]; if (a[i] > mx[k]) mx[k] = a[i]; } for (let i = 0; i < a.length; i++) a[i] -= mn[i % 3]; M.soup = a; M.size = mx.map((v, k) => v - mn[k]);
+  modG.children.forEach(m => m.geometry.dispose()); modG.clear(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x8fa3c2, roughness: .65, flatShading: true, side: THREE.DoubleSide })); m.position.set(-M.size[0] / 2, -M.size[1] / 2, 0); modG.add(m);
+  $('modelNote').textContent = `${M.size.map(v => +v.toFixed(2)).join(' × ')} mm, ${(a.length / 9).toLocaleString('en')} triangles`; M.layers = null; $('slice').disabled = false; document.querySelector('[data-v=layers]').disabled = true; tab('model'); stale();
+}
+$('scale').onchange = () => { if (M.src) { place(); fit3(); } };
+document.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => { if (!M.src) return; const s = M.src, k = +b.dataset.rot, p = (k + 1) % 3, q = (k + 2) % 3; for (let i = 0; i < s.length; i += 3) { const t = s[i + p]; s[i + p] = -s[i + q]; s[i + q] = t; } place(); fit3(); });
+async function openFile(f) { if (!f) return; status('Reading ' + f.name + '…'); try { const b = await f.arrayBuffer(); setModel(/\.3mf$/i.test(f.name) ? await parse3MF(b) : parseSTL(b), f.name); } catch (e) { status('Could not read ' + f.name + ': ' + e.message); } }
+$('drop').onclick = () => $('file').click(); $('drop').onkeydown = e => (e.key === 'Enter' || e.key === ' ') && $('file').click(); $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
+for (const el of [$('drop'), $('view')]) { el.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); }); el.addEventListener('dragleave', () => $('drop').classList.remove('over')); el.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); openFile(e.dataTransfer.files[0]); }); }
+// Demo: lever with a hole and a threaded shaft
+$('demo').onclick = () => {
+  const o = [], T = (a, b, c) => o.push(...a, ...b, ...c), quad = (a, b, c, d) => { T(a, b, c); T(a, c, d); }, N = 96;
+  const th = Math.acos((14 - 7) / 70), ring = []; for (let i = 0; i <= N; i++) { const a = th + (2 * Math.PI - 2 * th) * i / N; ring.push([14 * Math.cos(a), 14 * Math.sin(a)]); } for (let i = 0; i <= N / 2; i++) { const a = -th + 2 * th * i / (N / 2); ring.push([70 + 7 * Math.cos(a), 7 * Math.sin(a)]); }
+  const hole = ring.map((p, i) => { const a = i <= N ? th + (2 * Math.PI - 2 * th) * i / N : -th + 2 * th * (i - N - 1) / (N / 2); return [9 * Math.cos(a), 9 * Math.sin(a)]; }), n = ring.length, H = 5, at = (p, z) => [p[0], p[1], z];
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = ring[i], b = ring[j], c = hole[i], d = hole[j]; quad(at(a, 0), at(b, 0), at(b, H), at(a, H)); quad(at(d, 0), at(c, 0), at(c, H), at(d, H)); quad(at(a, H), at(b, H), at(d, H), at(c, H)); quad(at(b, 0), at(a, 0), at(c, 0), at(d, 0)); }
+  const Z = 90, top = 28, R = (i, k) => { const z = top * k / Z, t = ((i / 48 - z / 3) % 1 + 1) % 1, r = (4 + 1.3 * Math.max(0, 1 - Math.abs(t - .5) * 4)) * (z > 25 ? 1 - (z - 25) / 6 : 1), a = i / 48 * 2 * Math.PI; return [70 + r * Math.cos(a), r * Math.sin(a), z]; };
+  for (let i = 0; i < 48; i++) { for (let k = 0; k < Z; k++) quad(R(i, k), R(i + 1, k), R(i + 1, k + 1), R(i, k + 1)); T([70, 0, 0], R(i + 1, 0), R(i, 0)); T([70, 0, top], R(i, Z), R(i + 1, Z)); }
+  setModel(new Float32Array(o), 'demo_lever.stl');
+};
+
+// ---------- slicing ----------
+let pool = [], run = 0;
+function stopWorkers() { pool.forEach(w => w.terminate()); pool = []; }
+const ask = (w, m, prog) => new Promise((ok, no) => { w.onmessage = e => { if (e.data.progress != null) prog?.(e.data.progress); else if (e.data.error) no(new Error(e.data.error.split('\n')[0])); else ok(e.data); }; w.onerror = e => no(new Error(e.message || 'worker failed')); w.postMessage(m); });
+function options() { const P = PRINTERS[cfg.printer]; return { ...cfg, center: cfg.cmode === 'man' ? [cfg.cx, cfg.cy] : null, printer: P, bed: P.bed, travel: 120, firstTemp: cfg.temp, flow: cfg.flow / 100, dx: P.bed[0] / 2 - M.size[0] / 2, dy: P.bed[1] / 2 - M.size[1] / 2 }; }
+function stale() { run++; if (pool.length) { stopWorkers(); status('Settings changed, slice again.'); } $('busy').hidden = true; M.g = null; $('dl').disabled = $('insp').disabled = true; $('slice').textContent = 'Slice'; $('slice').disabled = !M.soup; $('res').innerHTML = ''; $('warns').innerHTML = ''; if (M.layers) $('warns').innerHTML = '<div class="note">Settings changed, slice again.</div>'; }
+$('slice').onclick = async () => {
+  if (pool.length) { stale(); status('Stopped.'); return; }
+  stale(); const id = run, o = options(), n = Math.max(1, Math.round(M.size[2] / o.layer)), t0 = performance.now(), busy = t => { $('busy').hidden = false; $('busy').textContent = t; }; $('warns').innerHTML = ''; $('slice').textContent = 'Stop'; status('Slicing…'); busy('Cutting layers…');
+  try {
+    if (n > 5000) throw new Error('more than 5000 layers, check the scale');
+    const wn = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)); pool = Array.from({ length: wn }, () => new Worker(new URL('./slicer.js', import.meta.url), { type: 'module' })); const mine = pool;
+    const prep = await ask(mine[0], { cmd: 'prep', soup: M.soup, zs: Array.from({ length: n }, (_, i) => (i + .5) * o.layer), o }, p => busy('Cutting layers… ' + Math.round(p * 100) + ' %')); if (id !== run) return;
+    const jobs = makeJobs(prep.layers, prep.info, o), layers = Array(n).fill(null); let k = 0, done = 0;
+    await Promise.all(mine.map(async w => { while (k < jobs.length) { const r = await ask(w, { cmd: 'job', job: jobs[k++], o }); for (const x of r.res) layers[x.li] = x; if (id === run) busy(`Laying lines… ${Math.round(++done / jobs.length * 100)} %`); } })); if (id !== run) return;
+    if (!layers.some(Boolean)) throw new Error('the model has no solid sections');
+    stopWorkers(); busy('Writing G-code…'); await new Promise(r => setTimeout(r, 10)); if (id !== run) return;
+    M.g = gcode(layers, o, M.name); M.layers = layers; M.sec = prep.layers; M.o = o; report(prep.open, layers);
+    $('sL').max = n; $('sL').value = Math.min(n, Math.max(1, Math.min(+$('sL').value > 1 ? +$('sL').value : 5, n))); $('sP').value = 1000; document.querySelector('[data-v=layers]').disabled = false; tab('layers'); fit2(); status(`Sliced ${n} layers in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
+  } catch (e) { if (id === run) { stale(); status('Slicing failed: ' + e.message); } return; } finally { if (id === run) { stopWorkers(); $('busy').hidden = true; $('slice').textContent = 'Slice'; } }
+};
+function report(open, layers) {
+  const s = M.g.stats, o = M.o, h = Math.floor(s.t / 3600), m = Math.round(s.t % 3600 / 60);
+  $('res').innerHTML = [['Time', (h ? h + ' h ' : '') + m + ' min'], ['Filament', `${(s.e / 1000).toFixed(2)} m, ${(s.e * 2.405 * .00124).toFixed(1)} g PLA`], ['Layers', layers.length], ['Starts per layer', (s.starts / layers.filter(Boolean).length).toFixed(1)]].map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
+  const w = []; if (M.size[0] + 2 * o.brim > o.bed[0] || M.size[1] + 2 * o.brim > o.bed[1] || M.size[2] > o.bed[2]) w.push(`The model does not fit the bed (${o.bed.join(' × ')} mm). Do not print this file.`);
+  if (s.airLayers.length) { const l = s.airLayers; w.push(`${l.length} layer${l.length > 1 ? 's' : ''} start${l.length > 1 ? '' : 's'} a line over nothing, first at ${((l[0] + 1) * o.layer).toFixed(1)} mm (${s.air.toFixed(0)} mm of lines in total). There are no supports, turn the model if you can.`); }
+  if (open) w.push(`${open} outlines did not close, the model probably has holes.`); $('warns').innerHTML = w.map(t => `<div class="note warn">${t}</div>`).join(''); $('dl').disabled = $('insp').disabled = false;
+}
+const fname = () => `${M.name}_spiral_${M.o.temp}C_${cfg.printer === 'ender' ? 'Ender3Pro' : 'Chiron'}.gcode`;
+$('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([M.g.text], { type: 'text/plain' })); a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+$('insp').onclick = async () => { const w = window.open('', '_blank'); try { const c = await caches.open('gci-handoff'); await c.put(new URL('../handoff.gcode', location.href).href, new Response(M.g.text, { headers: { 'x-name': encodeURIComponent(fname()) } })); if (w) w.location = '../#handoff'; else location.href = '../#handoff'; } catch (e) { w?.close(); status('Could not hand over the file, download it and open it in the Inspector. (' + e.message + ')'); } };
+showCfg(); drawBed(); resize(); fit3(); window.__spiral = { M, cfg, setModel };
+</script></html>
