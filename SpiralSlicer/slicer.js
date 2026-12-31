@@ -59,7 +59,7 @@ function islands(loops) {
   return out;
 }
 const clean = p => CL.Clipper.CleanPolygon(p, 0.004 * S);
-function offset(paths, d, miter) { const co = new CL.ClipperOffset(2.5, 0.003 * S), r = new CL.Paths(); co.AddPaths(paths, miter ? CL.JoinType.jtMiter : CL.JoinType.jtRound, CL.EndType.etClosedPolygon); co.Execute(r, d * S); return r; }
+function offset(paths, d, miter) { const co = new CL.ClipperOffset(2.5, 0.003 * S), r = new CL.Paths(); co.AddPaths(paths, miter ? CL.JoinType.jtMiter : CL.JoinType.jtRound, CL.EndType.etClosedPolygon); co.Execute(r, d * S); return r.map(clean).filter(q => q.length > 2); }   // cleaned: tiny edges make the next offset spike
 function bool(type, a, b) { const c = new CL.Clipper(), r = new CL.Paths(); if (a.length) c.AddPaths(a, CL.PolyType.ptSubject, true); if (b.length) c.AddPaths(b, CL.PolyType.ptClip, true); c.Execute(type, r, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero); return r; }
 
 // ---------- small geometry ----------
@@ -298,6 +298,7 @@ export function hash(paths) { let a = 7, b = 99991, n = 0; for (const p of paths
 const flat = isls => isls.flatMap(e => [e.o, ...e.h]);
 // Layers with the same outline share one plan
 export function makeJobs(layers, info, o) {
+  if (o.vase) layers = layers.slice(0, o.bottom);
   const H = layers.map(l => hash(flat(l))), jobs = new Map();
   layers.forEach((isls, li) => {
     if (!isls.length) return; const v = li % 4, first = li === 0, k = [H[li], v, first && o.brim > 0, JSON.stringify(info[li])].join('|');
@@ -307,6 +308,69 @@ export function makeJobs(layers, info, o) {
   return [...jobs.values()];
 }
 export function runJob(j, o) { const runs = planLayer(j.isls, j.info, o, j.v, j.first), brim = runs.filter(r => r.brim).length; let same = null; return j.use.map(u => ({ li: u.li, brim, runs: u.prev ? markAir(runs, j.isls, u.prev) : (same ||= markAir(runs, j.isls, null)) })); }
+
+// ---------- vase mode ----------
+// Above the solid bottom the wall is one line that climbs without a break. Over each turn the path moves from the
+// outline below to the outline of its own layer, z rises by one layer. The first turn starts with no flow (wedge on the
+// flat bottom), the last one is level and runs out to nothing. Where a layer has several separate outlines the line has
+// to break: these layers get plain closed rings.
+export function vase(layers, o, from) {
+  const w = o.width, LH = o.layer, d = Math.max(0, o.detail), out = [], info = { spirals: 0, split: [], jump: [], thin: [] };
+  const rings = layers.map((isls, li) => {
+    if (li < from - 1 || !isls.length) return [];
+    let P = bool(CL.ClipType.ctUnion, isls.map(e => e.o), []).filter(p => CL.Clipper.Orientation(p));   // outer outlines only, holes are ignored
+    if (d > .02) { P = offset(offset(offset(P, d / 2), -d), d / 2); }                                    // drop bumps and slots smaller than the detail
+    return offset(P, -w / 2).filter(p => CL.Clipper.Orientation(p)).map(p => simplify(toF(p), Math.min(.04, Math.max(.008, d * .1)))).filter(p => p.length > 2 && len(shut(p)) > 4 * w);
+  });
+  const linked = (a, b) => a && b && a.length === 1 && b.length === 1 && bool(CL.ClipType.ctIntersection, [toI(a[0])], [toI(b[0])]).length > 0;
+  let cur = null, open = false;
+  for (let li = from; li < layers.length; li++) {
+    const R = rings[li], below = li ? rings[li - 1] : null, z0 = li * LH, z1 = z0 + LH, L = { li, runs: [], brim: 0, cont: [], z: [], f: [] };
+    const floor = li === from && li ? new Region(layers[li - 1].flatMap(e => [toF(e.o), ...e.h.map(toF)])) : null, near = below && below.length ? nearest(below, 2 * w) : null;
+    let far = 0;
+    const turn = (ring, z, f, morph) => {   // one closed turn as arrays; z(s) and flow(s) over the share s of the turn
+      const p = from0(ring, cur), T = len(p), pts = [], zz = [], ff = []; let l = 0;
+      for (let i = 0; i < p.length; i++) {
+        const dd = i ? hyp(p[i - 1], p[i]) : 0; l += dd; const t = T ? l / T : 1, q = near ? near(p[i]) : null, b = morph && q ? mix(q.p, p[i], t) : p[i];
+        const air = li === 0 || (floor && floor.has(p[i])) || (q && q.d < .9 * w) ? 0 : 1; if (air) far += dd; pts.push(b[0], b[1], w, 1, air); zz.push(z(t)); ff.push(f(t));
+      }
+      cur = [pts[pts.length - 5], pts[pts.length - 4]]; return { pts, zz, ff };
+    };
+    const put = (t, cont) => { L.runs.push(Float32Array.from(t.pts)); L.z.push(t.zz); L.f.push(t.ff); L.cont.push(cont); };
+    if (!R.length) { if (layers[li].length) info.thin.push(li); open = false; out[li] = null; continue; }
+    if (R.length > 1 || li === 0) { // flat closed rings
+      if (R.length > 1) info.split.push(li); const rest = R.slice();
+      while (rest.length) { let k = 0; if (cur) rest.forEach((x, i) => { if (ringDist(cur, x) < ringDist(cur, rest[k])) k = i; }); put(turn(rest.splice(k, 1)[0], () => z1, () => 1, false), false); }
+      open = false;
+    } else {
+      const start = !open, end = !linked(R, rings[li + 1]); if (start) info.spirals++;
+      put(turn(R[0], t => z0 + LH * t, start ? t => t : () => 1, !start), !start);
+      if (end) put(turn(R[0], () => z1, t => 1 - t, false), true);
+      open = !end;
+    }
+    if (far > 2 * w) info.jump.push(li); out[li] = L;
+  }
+  return { layers: out, info };
+}
+// Ring as a closed polyline that starts next to a point, long edges divided so that z and shape change evenly
+function from0(r, at) {
+  let k = 0, t = 0; if (at) { let bd = Infinity; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], q = dx * dx + dy * dy, u = q ? Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / q)) : 0, e = Math.hypot(at[0] - a[0] - dx * u, at[1] - a[1] - dy * u); if (e < bd) { bd = e; k = i; t = u; } } }
+  const s = mix(r[k], r[(k + 1) % r.length], t), p = [s, ...r.slice(k + 1), ...r.slice(0, k + 1), s], o = [s];
+  for (let i = 1; i < p.length; i++) { const a = o[o.length - 1], l = hyp(a, p[i]); if (l < 1e-3) continue; const n = Math.ceil(l / 2); for (let j = 1; j <= n; j++) o.push(j === n ? p[i] : mix(a, p[i], j / n)); }
+  if (hyp(o[o.length - 1], s) > 1e-9) o.push(s); return o;
+}
+// Nearest point on a set of rings within a limit, looked up in a grid
+function nearest(rs, lim) {
+  const m = new Map(), key = (x, y) => (x + 9000) * 20000 + y + 9000;
+  for (const r of rs) for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(hyp(a, b) / lim)); for (let j = 0; j < n; j++) { const p = mix(a, b, j / n), q = mix(a, b, (j + 1) / n), ks = new Set([key(Math.floor(p[0] / lim), Math.floor(p[1] / lim)), key(Math.floor(q[0] / lim), Math.floor(q[1] / lim))]); for (const k of ks) { const c = m.get(k); if (c) c.push([p, q]); else m.set(k, [[p, q]]); } } }
+  return p => { const X = Math.floor(p[0] / lim), Y = Math.floor(p[1] / lim); let bd = lim, best = null; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const [u, v] of m.get(key(X + a, Y + b)) || []) { const dx = v[0] - u[0], dy = v[1] - u[1], q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dy) / q)) : 0, c = [u[0] + dx * t, u[1] + dy * t], d = hyp(p, c); if (d < bd) { bd = d; best = c; } } return best && { p: best, d: bd }; };
+}
+// Douglas-Peucker on a closed ring
+function simplify(r, tol) {
+  if (r.length < 5) return r; let k = 0; r.forEach((p, i) => { if (hyp(p, r[0]) > hyp(r[k], r[0])) k = i; });
+  const dp = p => { const keep = new Uint8Array(p.length), st = [[0, p.length - 1]]; keep[0] = keep[p.length - 1] = 1; while (st.length) { const [a, b] = st.pop(); let m = 0, i = -1; for (let j = a + 1; j < b; j++) { const e = segDist(p[j], p[a], p[b]); if (e > m) { m = e; i = j; } } if (m > tol) { keep[i] = 1; st.push([a, i], [i, b]); } } return p.filter((_, j) => keep[j]); };
+  return [...dp(r.slice(0, k + 1)).slice(0, -1), ...dp([...r.slice(k), r[0]]).slice(0, -1)];
+}
 
 // ---------- G-code ----------
 const FA = Math.PI * .875 ** 2;
@@ -319,10 +383,24 @@ export function gcode(layers, o, name) {
     if (!L) return; const z = (li + 1) * LH; let tt = 0, airLen = 0, total = 0, lonely = 0;
     const base = li ? o.speed : Math.min(o.speed, o.firstSpeed);
     const speeds = L.runs.map((r, ri) => { const v = []; for (let i = 5; i < r.length; i += 5) { const l = Math.hypot(r[i] - r[i - 5], r[i + 1] - r[i - 4]); let s = r[i + 4] ? Math.min(o.airSpeed, base) : base; if (li && s === base && L.edge && L.edge[ri][i / 5]) s = Math.min(s, o.outerSpeed); v.push(l, s); tt += l / s; total += l; if (r[i + 4]) { airLen += l; if (!r[i + 3]) lonely += l; } } return v; });
-    if (lonely > .5) { st.airLayers.push(li); st.air += lonely; }
+    if (lonely > .5 && !L.z) { st.airLayers.push(li); st.air += lonely; }
     out.push(`;LAYER:${li}`, `;Z:${z.toFixed(2)}`, `;HEIGHT:${LH}`); if (li === 1 && o.temp !== o.firstTemp) out.push(`M104 S${o.temp}`);
-    setFan(li === 0 ? 0 : airLen > .05 * total || tt < o.minLayer ? o.fanMax : o.fan);
+    setFan(li === 0 ? 0 : L.z ? (airLen > .05 * total || tt < o.minLayer ? o.fanMax : o.fan) : airLen > .05 * total || tt < o.minLayer ? o.fanMax : o.fan);
     const f = tt < o.minLayer ? Math.max(tt / o.minLayer, Math.min(1, 6 / base)) : 1;
+    if (L.z) { // vase wall: z climbs with the line, no waiting; the bead has round sides, so the wall comes out as wide as set
+      const area = o.width > LH ? LH * (o.width - LH) + Math.PI * LH * LH / 4 : o.width * LH;
+      L.runs.forEach((r, ri) => {
+        const Z = L.z[ri], Q = L.f[ri];
+        if (!L.cont[ri]) { const p = [r[0], r[1]]; if (!ret) out.push(`G1 E-${RET} F${RF}`); out.push(`G1 Z${(Math.max(Z[0], z) + .3).toFixed(2)} F600`, `G0 ${xy(...p)} F${TF}`, `G1 Z${Math.max(Z[0], .1).toFixed(3)} F600`, `G1 E${RET} F${RF}`); ret = false; st.starts++; st.wallStarts = (st.wallStarts || 0) + 1; st.t += (pos ? hyp(p, pos) : 99) / (o.travel * .7) + .4; }
+        if (!ri) out.push(';TYPE:External perimeter', `;WIDTH:${o.width}`);
+        for (let i = 5, k = 1; i < r.length; i += 5, k++) {
+          const l = speeds[ri][2 * k - 2]; if (l < 1e-4) continue; const s = Math.max(Math.min(6, speeds[ri][2 * k - 1]), speeds[ri][2 * k - 1] * f), e = l * area * (Q[k] + Q[k - 1]) / 2 * o.flow / FA; st.t += l / s; st.e += e;
+          out.push(`G1 ${xy(r[i], r[i + 1])} Z${Z[k].toFixed(3)} E${e.toFixed(5)} F${Math.round(s * 60)}`);
+        }
+        pos = [r[r.length - 5], r[r.length - 4]];
+      });
+      return;
+    }
     L.runs.forEach((r, ri) => {
       const p = [r[0], r[1]], d = pos ? hyp(p, pos) : 99, far = d > 3;
       if (!ret) out.push(`G1 E-${RET} F${RF}`); if (far) out.push(`G1 Z${(z + .3).toFixed(2)} F600`);
@@ -339,7 +417,7 @@ export function gcode(layers, o, name) {
     if (wait > .5 && li < n - 1) { out.push(`G1 E-${RET} F${RF}`, `G1 Z${(z + .6).toFixed(2)} F600`); ret = true; const px = Math.min(o.bed[0] - 5, Math.max(...L.runs.map(r => Math.max(r[0], r[r.length >> 1]))) + o.dx + 25) - o.dx; pos = [px, pos[1]]; out.push(`G0 ${xy(...pos)} F${TF}`, `G4 P${Math.round(wait * 1000)}`); st.t += wait; }
   });
   const pu = P.purge, pl = Math.hypot(pu[2] - pu[0], pu[3] - pu[1]), pe = pl * .5 * .28 / FA, top = n * LH; st.t = st.t * 1.08 + 15; st.e += pe;
-  const head = [';FLAVOR:Marlin', `;TIME:${Math.round(st.t)}`, `;Filament used: ${(st.e / 1000).toFixed(3)}m`, `;Layer height: ${LH}`, `;MESH:${name}`, `; SpiralSlicer, ${P.name}, line width ${o.width}, pattern ${o.pattern}, solid, printed from the middle outwards`,
+  const head = [';FLAVOR:Marlin', `;TIME:${Math.round(st.t)}`, `;Filament used: ${(st.e / 1000).toFixed(3)}m`, `;Layer height: ${LH}`, `;MESH:${name}`, `; SpiralSlicer, ${P.name}, line width ${o.width}, ${o.vase ? `vase mode, detail ${o.detail} mm, ${o.bottom} solid bottom layers` : `pattern ${o.pattern}, solid, printed from the middle outwards`}`,
     `M140 S${o.bedTemp}`, 'M104 S150', 'G90', 'M83', 'M220 S100', 'M221 S100', ...(P.la ? [`M900 K${P.la.toFixed(2)}`] : []), 'G28', `M190 S${o.bedTemp}`, `M109 S${o.firstTemp}`, 'M107', 'G1 Z2 F600', `G0 X${pu[0]} Y${pu[1]} F6000`, 'G1 Z0.28 F600', ';WIDTH:0.5', `G1 X${pu[2]} Y${pu[3]} E${pe.toFixed(4)} F1200`, `G1 E-${RET} F${RF}`, 'G1 Z1.2 F600', `;LAYER_COUNT:${n}`];
   const tail = [`G1 E-${RET} F${RF}`, `G1 Z${Math.min(o.bed[2], top + 20).toFixed(1)} F600`, `G0 X${P.park[0]} Y${P.park[1]} F3000`, 'M107', 'M104 S0', 'M140 S0', 'M84 X Y E'];
   return { text: head.concat(out, tail).join('\n') + '\n', stats: st };
@@ -353,7 +431,7 @@ export function edges(runs, isls, w) {
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = e => {
   const d = e.data;
   try {
-    if (d.cmd === 'prep') { const r = sections(d.soup, d.zs, p => self.postMessage({ id: d.id, progress: p * .7 })), info = analyse(r.layers, d.o); self.postMessage({ id: d.id, layers: r.layers, open: r.open, info }); }
+    if (d.cmd === 'prep') { const r = sections(d.soup, d.zs, p => self.postMessage({ id: d.id, progress: p * .7 })), info = analyse(r.layers, d.o); self.postMessage({ id: d.id, layers: r.layers, open: r.open, info, vase: d.o.vase ? vase(r.layers, d.o, Math.min(d.o.bottom, r.layers.length)) : null }); }
     else if (d.cmd === 'job') { const r = runJob(d.job, d.o); let ed = null, er = null; for (const x of r) { if (er !== x.runs) { ed = edges(x.runs, d.job.isls, d.o.width); er = x.runs; } x.edge = ed; } self.postMessage({ id: d.id, res: r }); }
   } catch (x) { self.postMessage({ id: d.id, error: x.message + '\n' + x.stack }); }
 };
