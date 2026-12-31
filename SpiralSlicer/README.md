@@ -12,7 +12,7 @@ Every layer is solid and printed from the middle outwards, so each line is laid 
 - **Vase mode**: solid bottom, then a hollow wall as one line that climbs without a break (z rises and the shape blends into the next layer over each turn; the first turn fades in, the last one is level and fades out). Settings: layer height, line width (= wall), flow, smallest detail (smaller bumps and slots of the outline are smoothed out), speed, bottom layers. Only outer outlines are used. Layers with several separate outlines get closed rings, there the line breaks; the page says where.
 - Gaps between lines are filled by one line of matching width.
 - Lines are ordered so that a line waits for its inner neighbours. Parts of a layer that start over nothing are reported (there are no supports).
-- Preview of the line order layer by layer, G-code download, or straight to the G-code Inspector.
+- After slicing: 3D preview of the G-code (the G-code Inspector in an iframe, `../?embed`), line order layer by layer from above, G-code download, or straight to the G-code Inspector.
 - Printer presets: Ender-3 Pro (direct), Chiron (BIQU H2).
 
 Files: `index.html` (UI), `slicer.js` (slicing, Web Workers; also runs in node), `clipper.min.js` (clipper-lib 6.4.2, polygon offsets, Boost licence). three.js is shared with StlCutUp.
