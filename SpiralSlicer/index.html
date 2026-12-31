@@ -7,7 +7,7 @@ button,select,input{accent-color:#75a7ff;font:inherit}button,select{background:#
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,26vw,400px)}section{display:flex;flex-direction:column;min-height:0;min-width:0;padding:10px 14px}aside{border-left:1px solid #303541;padding:12px 14px;overflow:auto;min-height:0}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.seg{display:flex}.seg button{border-radius:0;padding:6px 14px}.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0}.seg button+button{border-left:0}.seg button.on{background:#2b4a7a;border-color:#5c86c4}
 #view{position:relative;flex:1 1 auto;min-height:260px;background:#161a22;border:1px solid #303541;border-radius:10px;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;color:#aab5c7}#info{position:absolute;left:12px;bottom:10px;font-size:12px;color:#aab5c7;background:#101217cc;padding:6px 9px;border-radius:6px;pointer-events:none}#info:empty{display:none}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#101217}#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;color:#aab5c7}#info{position:absolute;left:12px;bottom:10px;font-size:12px;color:#aab5c7;background:#101217cc;padding:6px 9px;border-radius:6px;pointer-events:none}#info:empty{display:none}
 #busy{position:absolute;right:12px;top:10px;font-size:12px;background:#2b4a7a;padding:5px 10px;border-radius:6px}
 #sliders{display:grid;grid-template-columns:auto minmax(0,1fr) 130px;gap:6px 10px;align-items:center;margin-top:8px;font-size:13px}#sliders input{width:100%}#sliders output{font-variant-numeric:tabular-nums;color:#aab5c7}
 .legend{display:flex;align-items:center;gap:8px;font-size:12px;color:#aab5c7}.legend i{width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)}.legend b{width:8px;height:8px;border-radius:50%;background:#ff4d4d;margin-left:6px}
@@ -18,15 +18,15 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(
 .row{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;flex-wrap:wrap}.row button{padding:4px 9px}.note{font-size:12px;color:#aab5c7;margin-top:8px;line-height:1.45}.warn{color:#ff9a7a}
 button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;font-weight:600}select{width:100%}details{margin-top:10px}summary{cursor:pointer;font-size:13px;color:#aab5c7;margin-bottom:8px}
 #res{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}#res span:nth-child(odd){color:#9ba5b6}
-@media(max-width:780px){body{display:block;height:auto}main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;border-top:1px solid #303541}#view{height:55vh;flex:none}#fileBox{max-width:100%;order:3;flex-basis:100%}}
+@media(max-width:780px){body{display:block;height:auto}main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;border-top:1px solid #303541}#view{height:72vh;flex:none}#fileBox{max-width:100%;order:3;flex-basis:100%}}
 </style>
 <header><div><h1>SpiralSlicer</h1><small>Solid layers printed from the middle outwards · local, no uploads · <a href="../">G-code Inspector</a> · <a href="../StlCutUp/">StlCutUp</a></small></div>
 <div id="fileBox" hidden><small>Model</small><div id="fileName"></div></div>
 <div id="drop" tabindex="0" role="button">Drop an STL or 3MF here or click to open</div><input id="file" type="file" accept=".stl,.3mf" hidden><button id="demo">Load demo</button></header>
 <main><section>
-<div class="toolbar"><div class="seg" id="tabs"><button data-v="model" class="on">Model</button><button data-v="layers" disabled>Layers</button></div><button id="vFit">Fit</button>
+<div class="toolbar"><div class="seg" id="tabs"><button data-v="model" class="on">Model</button><button data-v="gcode" disabled title="The printed lines in 3D, the same view as in the G-code Inspector">G-code 3D</button><button data-v="layers" disabled title="One layer from above, coloured by the order of lines">Line order</button></div><button id="vFit">Fit</button>
 <div class="legend" id="legend" hidden>first <i></i> last <b></b> new start</div></div>
-<div id="view"><canvas id="c3"></canvas><canvas id="c2" hidden></canvas><div id="empty">Drop an STL or 3MF file to begin<br><small>or load the demo lever</small></div><div id="busy" hidden></div><div id="info"></div></div>
+<div id="view"><canvas id="c3"></canvas><canvas id="c2" hidden></canvas><iframe id="gv" title="G-code preview" hidden></iframe><div id="empty">Drop an STL or 3MF file to begin<br><small>or load the demo lever</small></div><div id="busy" hidden></div><div id="info"></div></div>
 <div id="sliders" hidden><label for="sL">Layer</label><input id="sL" type="range" min="1" max="1" value="1"><output id="oL"></output><label for="sP">Progress</label><input id="sP" type="range" min="0" max="1000" value="1000"><output id="oP"></output></div>
 <div id="status" role="status">Ready.</div>
 </section><aside>
@@ -118,7 +118,7 @@ function fit2(here) { // the whole model, or only the shown layer
 }
 function draw2() { if (!V.q && !c2.hidden) V.q = requestAnimationFrame(paint2); }
 function paint2() {
-  V.q = 0; const x = c2.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#161a22'; x.fillRect(0, 0, c2.width, c2.height); if (!M.layers) return;
+  V.q = 0; if (c2.hidden) return; const x = c2.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#161a22'; x.fillRect(0, 0, c2.width, c2.height); if (!M.layers) return;
   const li = +$('sL').value - 1, L = M.layers[li], isl = M.sec[li] || []; x.setTransform(V.s, 0, 0, -V.s, V.x, V.y);
   const outline = () => { x.beginPath(); for (const e of isl) for (const p of [e.o, ...e.h]) p.forEach((q, i) => i ? x.lineTo(q.X / 1e4, q.Y / 1e4) : x.moveTo(q.X / 1e4, q.Y / 1e4)), x.closePath(); };
   outline(); x.fillStyle = '#222a38'; x.fill('evenodd');
@@ -142,8 +142,17 @@ c2.addEventListener('wheel', e => { e.preventDefault(); const r = c2.getBounding
 function zoom(px, py, f) { f = Math.max(.5 / V.s, Math.min(4000 / V.s, f)); V.x = px + (V.x - px) * f; V.y = py + (V.y - py) * f; V.s *= f; draw2(); }
 const ptr = new Map(); c2.onpointerdown = e => { c2.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); }; c2.onpointerup = c2.onpointercancel = e => ptr.delete(e.pointerId);
 c2.onpointermove = e => { const o = ptr.get(e.pointerId); if (!o) return; const r = c2.getBoundingClientRect(), k = c2.width / r.width, n = [e.clientX, e.clientY]; if (ptr.size === 2) { const q = [...ptr].find(([i]) => i !== e.pointerId)[1]; zoom((q[0] - r.left) * k, (q[1] - r.top) * k, Math.hypot(n[0] - q[0], n[1] - q[1]) / Math.max(1, Math.hypot(o[0] - q[0], o[1] - q[1]))); } else { V.x += (n[0] - o[0]) * k; V.y += (n[1] - o[1]) * k; draw2(); } ptr.set(e.pointerId, n); };
-function tab(v) { document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); c3.hidden = v !== 'model'; c2.hidden = v === 'model'; $('legend').hidden = $('sliders').hidden = v === 'model'; $('info').textContent = ''; resize(); }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.v)); $('vFit').onclick = () => c3.hidden ? fit2(true) : fit3();
+function tab(v) { document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); c3.hidden = v !== 'model'; c2.hidden = v !== 'layers'; $('gv').hidden = v !== 'gcode'; $('vFit').hidden = v === 'gcode'; $('legend').hidden = $('sliders').hidden = v !== 'layers'; if (v === 'gcode') showG(); $('info').textContent = ''; resize(); }
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.v));
+// The Inspector itself, without its side panel, shows the finished G-code
+let gvReady = null, gvShown = null;
+async function showG() {
+  if (!M.g || gvShown === M.g) return; const g = M.g, f = $('gv');
+  if (!gvReady) { gvReady = new Promise(r => f.onload = r); f.src = '../?embed'; } await gvReady; if (M.g !== g || gvShown === g) return;
+  await new Promise(r => setTimeout(r, 30)); gvShown = g; try { f.contentWindow.gciShow(g.text, fname()); } catch (e) { status('The 3D preview failed: ' + e.message); }
+}
+addEventListener('message', e => { if (e.origin === location.origin && e.data?.gciFile) openFile(e.data.gciFile); });
+$('vFit').onclick = () => c3.hidden ? fit2(true) : fit3();
 
 // ---------- reading files ----------
 function parseSTL(buf) {
@@ -169,7 +178,7 @@ function place() {
   const s = Math.max(.01, (+$('scale').value || 100) / 100), a = Float32Array.from(M.src, v => v * s), mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < a.length; i++) { const k = i % 3; if (a[i] < mn[k]) mn[k] = a[i]; if (a[i] > mx[k]) mx[k] = a[i]; } for (let i = 0; i < a.length; i++) a[i] -= mn[i % 3]; M.soup = a; M.size = mx.map((v, k) => v - mn[k]);
   modG.children.forEach(m => m.geometry.dispose()); modG.clear(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x8fa3c2, roughness: .65, flatShading: true, side: THREE.DoubleSide })); m.position.set(-M.size[0] / 2, -M.size[1] / 2, 0); modG.add(m);
-  $('modelNote').textContent = `${M.size.map(v => +v.toFixed(2)).join(' × ')} mm, ${(a.length / 9).toLocaleString('en')} triangles`; M.layers = null; $('slice').disabled = false; document.querySelector('[data-v=layers]').disabled = true; tab('model'); stale();
+  $('modelNote').textContent = `${M.size.map(v => +v.toFixed(2)).join(' × ')} mm, ${(a.length / 9).toLocaleString('en')} triangles`; M.layers = null; $('slice').disabled = false; document.querySelectorAll('[data-v=layers],[data-v=gcode]').forEach(b => b.disabled = true); tab('model'); stale();
 }
 $('scale').onchange = () => { if (M.src) { place(); fit3(); } };
 document.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => { if (!M.src) return; const s = M.src, k = +b.dataset.rot, p = (k + 1) % 3, q = (k + 2) % 3; for (let i = 0; i < s.length; i += 3) { const t = s[i + p]; s[i + p] = -s[i + q]; s[i + q] = t; } place(); fit3(); });
@@ -211,7 +220,7 @@ $('slice').onclick = async () => {
     if (!layers.some(Boolean)) throw new Error('the model has no solid sections');
     stopWorkers(); busy('Writing G-code…'); await new Promise(r => setTimeout(r, 10)); if (id !== run) return;
     M.g = gcode(layers, o, M.name); M.layers = layers; M.sec = prep.layers; M.o = o; report(prep.open, layers, prep.vase?.info);
-    $('sL').max = n; $('sL').value = Math.min(n, Math.max(1, Math.min(+$('sL').value > 1 ? +$('sL').value : 5, n))); $('sP').value = 1000; document.querySelector('[data-v=layers]').disabled = false; tab('layers'); fit2(); status(`Sliced ${n} layers in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
+    $('sL').max = n; $('sL').value = Math.min(n, Math.max(1, Math.min(+$('sL').value > 1 ? +$('sL').value : 5, n))); $('sP').value = 1000; document.querySelectorAll('[data-v=layers],[data-v=gcode]').forEach(b => b.disabled = false); const to = document.querySelector('#tabs .on').dataset.v; tab('layers'); fit2(); if (to !== 'layers') tab('gcode'); status(`Sliced ${n} layers in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
   } catch (e) { if (id === run) { stale(); status('Slicing failed: ' + e.message); } return; } finally { if (id === run) { stopWorkers(); $('busy').hidden = true; $('slice').textContent = 'Slice'; } }
 };
 function report(open, layers, vi) {
