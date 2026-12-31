@@ -33,15 +33,15 @@ button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;f
 <div class="card"><h2>Model</h2><div class="g"><label for="scale">Scale</label><span class="num"><input id="scale" type="number" min="1" step="any" value="100"><span>%</span></span></div>
 <div class="row"><span class="muted">Turn 90°</span><button data-rot="0">X</button><button data-rot="1">Y</button><button data-rot="2">Z</button></div><div class="note" id="modelNote">Load a model.</div></div>
 <div class="card"><h2>Spiral</h2><div class="g">
-<label for="pattern">Pattern</label><select id="pattern"><option value="auto">Auto</option><option value="arch">Archimedean spiral</option><option value="contour">Follow shape</option><option value="vase">Vase mode</option></select>
+<label for="pattern">Pattern</label><select id="pattern"><option value="auto">Auto</option><option value="arch">Archimedean spiral</option><option value="contour">Follow shape</option><option value="line">One continuous line</option><option value="vase">Hollow vase (one wall)</option></select>
 <label for="width" class="solid">Line width</label><span class="num solid"><input id="width" type="number" step="0.01" min="0.2" max="1.2"><span>mm</span></span>
 <label for="layer" class="solid">Layer height</label><span class="num solid"><input id="layer" type="number" step="0.02" min="0.05" max="0.6"><span>mm</span></span>
 <label for="vLayer" class="vase">Layer height</label><span class="num vase"><input id="vLayer" type="number" step="0.05" min="0.05" max="0.8"><span>mm</span></span>
-<label for="vWidth" class="vase" title="Also the wall thickness. At least 1.2 × the layer height">Line width = wall</label><span class="num vase"><input id="vWidth" type="number" step="0.05" min="0.2" max="1.6"><span>mm</span></span>
+<label for="vWidth" class="vase" title="At least 1.2 × the layer height. In the hollow vase it is also the wall thickness">Line width</label><span class="num vase"><input id="vWidth" type="number" step="0.05" min="0.2" max="1.6"><span>mm</span></span>
 <label for="vFlow" class="vase">Flow</label><span class="num vase"><input id="vFlow" type="number" step="1" min="50" max="200"><span>%</span></span>
 <label for="vDetail" class="vase" title="Bumps and slots of the outline smaller than this are smoothed out. 0 keeps everything">Smallest detail</label><span class="num vase"><input id="vDetail" type="number" step="0.1" min="0" max="20"><span>mm</span></span>
 <label for="vSpeed" class="vase">Speed</label><span class="num vase"><input id="vSpeed" type="number" step="1" min="5" max="150"><span>mm/s</span></span>
-<label for="vBottom" class="vase" title="Solid layers under the wall. 0 leaves the bottom open">Bottom layers</label><span class="num vase"><input id="vBottom" type="number" step="1" min="0" max="50"><span>×</span></span></div>
+<label for="vBottom" class="hollow" title="Solid layers under the wall. 0 leaves the bottom open">Bottom layers</label><span class="num hollow"><input id="vBottom" type="number" step="1" min="0" max="50"><span>×</span></span></div>
 <div class="note" id="patNote"></div>
 <details><summary>Spiral centre, outline, brim</summary><div class="g">
 <label for="cmode">Spiral centre</label><select id="cmode"><option value="auto">Auto</option><option value="man">Set X, Y</option></select>
@@ -80,11 +80,12 @@ const PRINTERS = {
 };
 const BASE = { printer: 'ender', pattern: 'auto', width: .45, layer: .2, cmode: 'auto', cx: 0, cy: 0, walls: 1, brim: 0, vLayer: .4, vWidth: .6, vFlow: 100, vDetail: .1, vSpeed: 25, vBottom: 3, speed: 40, firstSpeed: 20, airSpeed: 10, minLayer: 10, fan: 40, fanMax: 100, flow: 100, ...PRINTERS.ender.def };
 const KEYS = Object.keys(BASE);
-const NOTE = { auto: 'Compact sections (shafts, threads) get the Archimedean spiral, long ones (levers) follow the shape. Chosen for every layer.', arch: 'One spiral around the centre of each section. Where the outline cuts it, an outline wall closes it last.', contour: 'Lines follow the outline, from the middle line of the part outwards. Rings around holes come first.', vase: 'Solid bottom, then a hollow wall as one line that climbs without a break. Only the outer outline is used, holes are ignored and the top stays open. Where the model splits into separate parts, the line has to break.' };
+const NOTE = { auto: 'Compact sections (shafts, threads) get the Archimedean spiral, long ones (levers) follow the shape. Chosen for every layer.', arch: 'One spiral around the centre of each section. Where the outline cuts it, an outline wall closes it last.', contour: 'Lines follow the outline, from the middle line of the part outwards. Rings around holes come first.', line: 'Solid part, all lines joined into one: the head prints without a stop, from layer to layer too. The line starts and ends inside the part. It has to break only where a layer consists of separate pieces.', vase: 'Solid bottom, then a hollow wall as one line that climbs without a break. Only the outer outline is used, holes are ignored and the top stays open. Where the model splits into separate parts, the line has to break.' };
 for (const [k, p] of Object.entries(PRINTERS)) $('printer').add(new Option(p.name, k));
 let cfg = { ...BASE }; try { cfg = { ...BASE, ...JSON.parse(localStorage.getItem('spiralslicer') || '{}') }; } catch (e) { } if (!PRINTERS[cfg.printer]) cfg.printer = 'ender'; cfg.cmode = 'auto';
 const M = { name: '', src: null, soup: null, size: [0, 0, 0], layers: null, sec: null, g: null };
-function showCfg() { for (const k of KEYS) if (document.activeElement !== $(k) || $(k).tagName === 'SELECT') $(k).value = cfg[k]; $('patNote').textContent = NOTE[cfg.pattern]; document.querySelectorAll('.vase').forEach(e => e.hidden = cfg.pattern !== 'vase'); document.querySelectorAll('.solid').forEach(e => e.hidden = cfg.pattern === 'vase'); document.querySelectorAll('.cxy').forEach(e => e.hidden = cfg.cmode !== 'man'); try { localStorage.setItem('spiralslicer', JSON.stringify(cfg)); } catch (e) { } }
+const own = () => cfg.pattern === 'vase' || cfg.pattern === 'line';
+function showCfg() { for (const k of KEYS) if (document.activeElement !== $(k) || $(k).tagName === 'SELECT') $(k).value = cfg[k]; $('patNote').textContent = NOTE[cfg.pattern]; document.querySelectorAll('.vase').forEach(e => e.hidden = !own()); document.querySelectorAll('.hollow').forEach(e => e.hidden = cfg.pattern !== 'vase'); document.querySelectorAll('.solid').forEach(e => e.hidden = own()); document.querySelectorAll('.cxy').forEach(e => e.hidden = cfg.cmode !== 'man'); try { localStorage.setItem('spiralslicer', JSON.stringify(cfg)); } catch (e) { } }
 for (const k of KEYS) $(k).addEventListener('change', () => {
   const el = $(k);
   if (el.tagName === 'SELECT') { cfg[k] = el.value; if (k === 'printer') Object.assign(cfg, PRINTERS[cfg.printer].def); if (k === 'cmode') { cfg.cx = +(M.size[0] / 2).toFixed(2); cfg.cy = +(M.size[1] / 2).toFixed(2); } }
@@ -205,7 +206,7 @@ $('demo').onclick = () => {
 let pool = [], run = 0;
 function stopWorkers() { pool.forEach(w => w.terminate()); pool = []; }
 const ask = (w, m, prog) => new Promise((ok, no) => { w.onmessage = e => { if (e.data.progress != null) prog?.(e.data.progress); else if (e.data.error) no(new Error(e.data.error.split('\n')[0])); else ok(e.data); }; w.onerror = e => no(new Error(e.message || 'worker failed')); w.postMessage(m); });
-function options() { const P = PRINTERS[cfg.printer]; const vs = cfg.pattern === 'vase' ? { vase: true, pattern: 'auto', layer: cfg.vLayer, width: cfg.vWidth, detail: cfg.vDetail, bottom: cfg.vBottom, speed: cfg.vSpeed } : {}; return { ...cfg, ...vs, center: cfg.cmode === 'man' ? [cfg.cx, cfg.cy] : null, printer: P, bed: P.bed, travel: 120, firstTemp: cfg.temp, flow: (vs.vase ? cfg.vFlow : cfg.flow) / 100, dx: P.bed[0] / 2 - M.size[0] / 2, dy: P.bed[1] / 2 - M.size[1] / 2 }; }
+function options() { const P = PRINTERS[cfg.printer]; const vs = own() ? { [cfg.pattern]: true, pattern: 'auto', layer: cfg.vLayer, width: cfg.vWidth, detail: cfg.vDetail, bottom: cfg.vBottom, speed: cfg.vSpeed } : {}; return { ...cfg, ...vs, center: cfg.cmode === 'man' ? [cfg.cx, cfg.cy] : null, printer: P, bed: P.bed, travel: 120, firstTemp: cfg.temp, flow: (own() ? cfg.vFlow : cfg.flow) / 100, dx: P.bed[0] / 2 - M.size[0] / 2, dy: P.bed[1] / 2 - M.size[1] / 2 }; }
 function stale() { run++; if (pool.length) { stopWorkers(); status('Settings changed, slice again.'); } $('busy').hidden = true; M.g = null; $('dl').disabled = $('insp').disabled = true; $('slice').textContent = 'Slice'; $('slice').disabled = !M.soup; $('res').innerHTML = ''; $('warns').innerHTML = ''; if (M.layers) $('warns').innerHTML = '<div class="note">Settings changed, slice again.</div>'; }
 $('slice').onclick = async () => {
   if (pool.length) { stale(); status('Stopped.'); return; }
@@ -225,21 +226,25 @@ $('slice').onclick = async () => {
 };
 function report(open, layers, vi) {
   const s = M.g.stats, o = M.o, h = Math.floor(s.t / 3600), m = Math.round(s.t % 3600 / 60);
-  $('res').innerHTML = [['Time', (h ? h + ' h ' : '') + m + ' min'], ['Filament', `${(s.e / 1000).toFixed(2)} m, ${(s.e * 2.405 * .00124).toFixed(1)} g PLA`], ['Layers', layers.length], vi ? ['Wall', (s.wallStarts || 0) === 1 ? 'one unbroken line' : `${s.wallStarts || 0} separate lines`] : ['Starts per layer', (s.starts / layers.filter(Boolean).length).toFixed(1)], ['Plastic flow', `${(o.width * o.layer * o.speed * o.flow).toFixed(1)} mm³/s`]].map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
+  $('res').innerHTML = [['Time', (h ? h + ' h ' : '') + m + ' min'], ['Filament', `${(s.e / 1000).toFixed(2)} m, ${(s.e * 2.405 * .00124).toFixed(1)} g PLA`], ['Layers', layers.length], vi ? ['Wall', (s.wallStarts || 0) === 1 ? 'one unbroken line' : `${s.wallStarts || 0} separate lines`] : o.line ? ['Line', s.breaks ? `${s.starts} pieces` : 'one unbroken line'] : ['Starts per layer', (s.starts / layers.filter(Boolean).length).toFixed(1)], ['Plastic flow', `${(o.width * o.layer * o.speed * o.flow).toFixed(1)} mm³/s`]].map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
   const w = []; if (M.size[0] + 2 * o.brim > o.bed[0] || M.size[1] + 2 * o.brim > o.bed[1] || M.size[2] > o.bed[2]) w.push(`The model does not fit the bed (${o.bed.join(' × ')} mm). Do not print this file.`);
   if (s.airLayers.length) { const l = s.airLayers; w.push(`${l.length} layer${l.length > 1 ? 's' : ''} start${l.length > 1 ? '' : 's'} a line over nothing, first at ${((l[0] + 1) * o.layer).toFixed(1)} mm (${s.air.toFixed(0)} mm of lines in total). There are no supports, turn the model if you can.`); }
   const at = a => `first at ${((a[0] + 1) * o.layer).toFixed(1)} mm`, ly = a => `${a.length} layer${a.length > 1 ? 's' : ''}`;
+  if (o.line && s.breaks) w.push(`The line breaks on ${ly(s.breaks)} (${at(s.breaks)}): there the layer has separate pieces, or the next layer starts too far away.`);
+  if (o.line && s.over) w.push(`On ${ly(s.over)} a large part hangs over nothing (${at(s.over)}).`);
+  if (o.vase || o.line) {
+    if (o.width < 1.2 * o.layer) w.push(`The line is too narrow for this layer height, set at least ${(1.2 * o.layer).toFixed(2)} mm.`);
+    if (o.layer > .32) w.push(`Layer height ${o.layer} mm is a lot for a 0.4 mm nozzle: it needs a wide line (0.6 mm or more) and good heat. 0.3 mm is safer.`);
+  }
   if (vi) {
     if (vi.split.length) w.push(`${ly(vi.split)} have several separate outlines (${at(vi.split)}). They are printed as separate closed rings, so the line breaks there.`);
     if (vi.jump.length) w.push(`On ${ly(vi.jump)} the wall steps sideways by about a line width or more (${at(vi.jump)}), so part of it has nothing below. A lower layer, a wider line or a smoother model helps.`);
     if (vi.thin.length) w.push(`${ly(vi.thin)} are too small for this line width (${at(vi.thin)}) and are left out.`);
-    if (o.width < 1.2 * o.layer) w.push(`The line is too narrow for this layer height, set at least ${(1.2 * o.layer).toFixed(2)} mm.`);
-    if (o.layer > .32) w.push(`Layer height ${o.layer} mm is a lot for a 0.4 mm nozzle: it needs a wide line (0.6 mm or more) and good heat. 0.3 mm is safer.`);
   }
   if (o.width * o.layer * o.speed * o.flow > 10) w.push('Plastic flow is over 10 mm³/s, which an ordinary hotend may not melt. Lower the speed.');
   if (open) w.push(`${open} outlines did not close, the model probably has holes.`); $('warns').innerHTML = w.map(t => `<div class="note warn">${t}</div>`).join(''); $('dl').disabled = $('insp').disabled = false;
 }
-const fname = () => `${M.name}_${M.o.vase ? 'vase' : 'spiral'}_${M.o.temp}C_${cfg.printer === 'ender' ? 'Ender3Pro' : 'Chiron'}.gcode`;
+const fname = () => `${M.name}_${M.o.vase ? 'vase' : M.o.line ? 'oneline' : 'spiral'}_${M.o.temp}C_${cfg.printer === 'ender' ? 'Ender3Pro' : 'Chiron'}.gcode`;
 $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([M.g.text], { type: 'text/plain' })); a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 $('insp').onclick = async () => { const w = window.open('', '_blank'); try { const c = await caches.open('gci-handoff'); await c.put(new URL('../handoff.gcode', location.href).href, new Response(M.g.text, { headers: { 'x-name': encodeURIComponent(fname()) } })); if (w) w.location = '../#handoff'; else location.href = '../#handoff'; } catch (e) { w?.close(); status('Could not hand over the file, download it and open it in the Inspector. (' + e.message + ')'); } };
 showCfg(); drawBed(); resize(); fit3(); window.__spiral = { M, cfg, setModel };
