@@ -70,9 +70,9 @@ function centroid(r) { let A = 0, x = 0, y = 0; const o = r[0]; for (let i = 0, 
 // {c, r} when the loop is a circle (within the facets of a mesh), else null
 function circle(r) { const c = centroid(r); let lo = Infinity, hi = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { hi = Math.max(hi, hyp(r[i], c)); lo = Math.min(lo, segDist(c, r[j], r[i])); } return hi - lo < 0.12 && hi - lo < hi * 0.15 ? { c: [c[0], c[1]], r: Math.sqrt(c[2] / Math.PI) } : null; }
 // Deepest point of a ring (centre of the largest inscribed circle), centroid preferred on ties
-function pole(r) {
+function pole(r, holes = []) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of r) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-  const cell = (x, y, h) => { const d = ringDist([x, y], r) * (inRing([x, y], r) ? 1 : -1); return { x, y, h, d, m: d + h * Math.SQRT2 }; };
+  const cell = (x, y, h) => { let d = ringDist([x, y], r) * (inRing([x, y], r) ? 1 : -1); for (const q of holes) { const e = ringDist([x, y], q) * (inRing([x, y], q) ? -1 : 1); if (e < d) d = e; } return { x, y, h, d, m: d + h * Math.SQRT2 }; };
   const c = centroid(r); let best = cell(c[0], c[1], 0), h = Math.min(x1 - x0, y1 - y0) / 2, q = [];
   for (let x = x0; x < x1; x += h * 2) for (let y = y0; y < y1; y += h * 2) q.push(cell(x + h, y + h, h));
   while (q.length) {
@@ -255,6 +255,7 @@ function trimEnd(p, d) { p = p.slice(); while (p.length > 2) { const a = p[p.len
 export function planLayer(isls, infos, o, variant, first) {
   const runs = []; let cur = null;
   if (first && o.brim > 0) { const n = Math.round(o.brim / o.width); for (let i = n - 1; i >= 0; i--) for (const r of offset(isls.map(e => e.o), (i + .5) * o.width)) if (CL.Clipper.Orientation(r)) runs.push({ p: withW(shut(toF(r)), o.width).map(q => [...q, 1]), brim: true }); }
+  if (o.line) return [...runs, ...planLine(isls, infos, o, variant, variant % 2)];
   const reg = new Region(flat(isls).map(toF)), plans = isls.map((e, i) => ({ L: planIsland(e, infos[i], o, variant), c: infos[i].c })).filter(x => x.L.length);
   while (plans.length) {
     let k = 0; if (cur) plans.forEach((p, i) => { if (hyp(p.c, cur) < hyp(plans[k].c, cur)) k = i; });
@@ -282,6 +283,7 @@ export function markAir(runs, isls, prev) {
 
 // ---------- layer overview: spiral centres and pattern, steady from layer to layer ----------
 export function analyse(layers, o) {
+  if (o.line) return lineInfo(layers, o);
   const memo = new Map(), info = layers.map(isls => isls.map(e => {
     const k = hash([e.o, ...e.h]); if (memo.has(k)) return { ...memo.get(k) };
     const r = toF(e.o), oc = circle(r), p = oc ? { c: oc.c, d: oc.r } : pole(r), R = Math.max(...r.map(q => hyp(q, p.c))), hole = e.h.map(toF).find(h => inRing(p.c, h)), v = { c: p.c, d: p.d, f: p.d < 1.6 * o.width || (hole && !circle(hole)) ? 0 : p.d / R }; memo.set(k, v); return { ...v };
@@ -308,6 +310,106 @@ export function makeJobs(layers, info, o) {
   return [...jobs.values()];
 }
 export function runJob(j, o) { const runs = planLayer(j.isls, j.info, o, j.v, j.first), brim = runs.filter(r => r.brim).length; let same = null; return j.use.map(u => ({ li: u.li, brim, runs: u.prev ? markAir(runs, j.isls, u.prev) : (same ||= markAir(runs, j.isls, null)) })); }
+
+// ---------- one line: the whole solid layer as a single path ----------
+// Every layer is filled with closed loops (offsets of outline and holes). Neighbouring loops are joined by opening both
+// next to each other and linking the ends, which turns the loops of any connected section into one closed line. It starts
+// and ends at the same spot, inside the part, so the next layer goes on right above it without a travel move.
+export function smooth(layers, d) { if (!(d > .02)) return layers; return layers.map(isls => islands(offset(offset(offset(isls.flatMap(e => [ccw(e.o), ...e.h.map(cw)]), d / 2), -d), d / 2))); }
+const cw = p => CL.Clipper.Orientation(p) ? p.slice().reverse() : p;
+class Loop {
+  constructor(p, lv) { this.p = shut(p); this.lv = lv; this.c = [0]; for (let i = 1; i < this.p.length; i++) this.c.push(this.c[i - 1] + hyp(this.p[i - 1], this.p[i])); this.L = this.c[this.c.length - 1]; this.cuts = []; }
+  seg(s) { let a = 0, b = this.c.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (this.c[m] <= s) a = m; else b = m; } return a; }
+  at(s) { s = ((s % this.L) + this.L) % this.L; const i = this.seg(s), l = this.c[i + 1] - this.c[i]; return mix(this.p[i], this.p[i + 1], l ? (s - this.c[i]) / l : 0); }
+  find(q) { let bd = Infinity, s = 0; for (let i = 1; i < this.p.length; i++) { const a = this.p[i - 1], b = this.p[i], dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l)) : 0, d = Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t); if (d < bd) { bd = d; s = this.c[i - 1] + t * Math.sqrt(l); } } return { d: bd, s }; }
+  // travel along the loop from its entry: t0..t1
+  part(t0, t1) { const out = [this.at(this.e + this.dir * t0)], a = this.e + this.dir * t0, n = t1 - t0; if (n <= 0) return out; const L = this.L, S0 = ((a % L) + L) % L, k = this.p.length - 1; let i = this.seg(S0); const v = [];
+    if (this.dir > 0) for (let j = 1; j <= k + 1; j++) { const q = i + j, d = this.c[q % k] + Math.floor(q / k) * L - S0; if (d >= n) break; if (d > 1e-6) v.push(this.p[q % k]); }
+    else for (let j = 0; j <= k + 1; j++) { const q = i - j, d = S0 - (this.c[((q % k) + k) % k] + Math.floor(q / k) * L); if (d >= n) break; if (d > 1e-6) v.push(this.p[((q % k) + k) % k]); }
+    return out.concat(v, [this.at(this.e + this.dir * t1)]); }
+}
+function lineIsland(isl, info, o, variant) {
+  const outer = toF(isl.o), holes = isl.h.map(toF), src = [ccw(isl.o), ...isl.h.map(cw)], W = o.width, deep = info.d; let w = W;
+  if (deep > W * .5) w = Math.max(.85 * W, Math.min(1.2 * W, deep / Math.max(1, Math.round(deep / W))));
+  else w = Math.max(.2, deep);   // wall about one line thick: two thin lines, there and back
+  const loops = [], reg = new Region([outer, ...holes]);
+  for (let k = 0; ; k++) { const rs = offset(src, -(k + .5) * w); if (!rs.length) break; for (const r of rs) { const q = simplify(toF(r), .008), l = new Loop(q, k); if (l.L > 1.2 * w) loops.push(l); } }
+  for (let i = loops.length; i--;) if (loops[i].lv && loops[i].L < 2.8 * w && loops.length > 1) loops.splice(i, 1);   // too small to open; the lines around take over its plastic
+  if (!loops.length) { // thinner than a line: single strokes along the middle
+    return fillers(outer, holes, [], W * 2).map(p => p.map(q => [q[0], q[1], Math.min(q[2], 2 * W)]));
+  }
+  // which loops lie next to each other
+  const lim = 2.2 * w, grid = new Map(), key = (x, y) => (x + 9000) * 20000 + y + 9000; loops.forEach(l => l.adj = new Map());
+  loops.forEach((l, i) => { const n = Math.max(3, Math.ceil(l.L / (.6 * w))); for (let j = 0; j < n; j++) { const q = l.at(l.L * j / n), X = Math.floor(q[0] / lim), Y = Math.floor(q[1] / lim); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const e of grid.get(key(X + a, Y + b)) || []) if (e[2] !== i) { const d = Math.hypot(e[0] - q[0], e[1] - q[1]); if (d < lim && d < (l.adj.get(e[2]) ?? 99)) { l.adj.set(e[2], d); loops[e[2]].adj.set(i, d); } } const k = key(X, Y), c = grid.get(k); if (c) c.push([q[0], q[1], i]); else grid.set(k, [[q[0], q[1], i]]); } });
+  const left = new Set(loops.keys()), g = w, plan = (l, e, dir, T) => { l.e = e; l.dir = dir; l.T = T; };
+  // open parent A and child B next to each other; the child runs the long way round, so the two links never cross
+  const tryCut = (A, B, thr, bridge) => {
+    const inner = B.lv > A.lv, step = .4 * w, lo = .55 * g + .2 * w, hi = A.T - lo, n = Math.floor((hi - lo) / step); if (n < 0 || B.L < 2.2 * w) return false; const skip = Math.min(n, Math.round(variant * 2.2 * w / step));
+    let best = null;
+    for (let j = 0; j <= n; j++) {
+      const m = j + skip <= n ? j + skip : n - j, t = inner ? lo + m * step : hi - m * step; if (A.cuts.some(c => Math.abs(c.t - t) < g + .75 * w)) continue;
+      const pa = A.at(A.e + A.dir * (t - g / 2)), pb = A.at(A.e + A.dir * (t + g / 2)), a = B.find(pa); if (a.d > thr) continue; const b = B.find(pb); if (b.d > thr) continue;
+      const f = ((b.s - a.s) % B.L + B.L) % B.L, sh = Math.min(f, B.L - f); if (sh < .35 * w || sh > 2.2 * w || sh > .45 * B.L) continue;
+      const c = { t, B, a: a.s, dir: f < B.L - f ? -1 : 1, T: B.L - sh, d: a.d + b.d };
+      if (bridge) { if (best && best.d <= c.d) continue; const qa = B.at(a.s), qb = B.at(b.s); if (![.2, .4, .6, .8].every(k => reg.has(mix(pa, qa, k)) && reg.has(mix(pb, qb, k)))) continue; best = c; continue; }
+      best = c; break;
+    }
+    if (!best) return false; A.cuts.push(best); plan(B, best.a, best.dir, best.T); return true;
+  };
+  const roots = []; let s = info.s;
+  while (left.size) {
+    let k = -1, bd = Infinity, at = 0; for (const i of left) { const l = loops[i], f = l.find(s), d = f.d + (l.L < 4 * w ? 3 * w : 0); if (d < bd) { bd = d; k = i; at = f.s; } }
+    const root = loops[k]; left.delete(k); plan(root, at, 1, Math.max(.5 * root.L, root.L - .8 * w)); roots.push(root);
+    const done = [k]; let q = [k];
+    const grow = thr => { while (q.length) { const i = q.shift(), A = loops[i]; for (const [j] of [...A.adj].sort((x, y) => x[1] - y[1])) if (left.has(j) && tryCut(A, loops[j], thr)) { left.delete(j); done.push(j); q.push(j); } } };
+    grow(1.25 * w);
+    for (let go = true; go && left.size;) { // looser: wide gaps, then narrow necks
+      go = false;
+      for (const thr of [1.6 * w, 2.2 * w]) { for (const i of done.slice()) { const A = loops[i]; for (const [j] of A.adj) if (left.has(j) && tryCut(A, loops[j], thr)) { left.delete(j); done.push(j); q.push(j); go = true; } } if (go) break; }
+      if (go) { grow(1.25 * w); continue; }
+      let near = null; for (const j of left) for (const i of done) { let d = Infinity; const B = loops[j], n = Math.min(60, Math.ceil(B.L / w)); if (B.lv || loops[i].lv) continue; for (let m = 0; m < n; m++) d = Math.min(d, loops[i].find(B.at(B.L * m / n)).d); if (!near || d < near.d) near = { d, i, j }; }
+      if (near && near.d < 25 * w && tryCut(loops[near.i], loops[near.j], near.d + 1.5 * w, true)) { left.delete(near.j); done.push(near.j); q.push(near.j); go = true; grow(1.25 * w); }
+    }
+  }
+  const walk = (A, out) => { let t = 0; for (const c of A.cuts.sort((x, y) => x.t - y.t)) { out.push(...A.part(t, c.t - g / 2)); walk(c.B, out); t = c.t + g / 2; } out.push(...A.part(t, A.T)); return out; };
+  const paths = roots.map(R => { const p = walk(R, []), o = [p[0]]; for (const q of p) if (hyp(q, o[o.length - 1]) > .004) o.push(q); return o; });
+  return balance(outer, holes, paths, w);
+}
+// Exact amount of plastic: gaps between lines go to the nearest stretch of line as extra width, overlaps are taken off
+function balance(outer, holes, paths, w) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of outer) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const px = Math.max(w / 8, Math.sqrt((x1 - x0) * (y1 - y0) / 6e6)); x0 -= 3 * px; y0 -= 3 * px; const nx = Math.ceil((x1 - x0) / px) + 4, ny = Math.ceil((y1 - y0) / px) + 4, lab = new Int32Array(nx * ny).fill(-2);
+  for (let y = 0; y < ny; y++) { const Y = y0 + (y + .5) * px, c = []; for (const r of [outer, ...holes]) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[j], b = r[i]; if ((a[1] > Y) !== (b[1] > Y)) c.push(a[0] + (b[0] - a[0]) * (Y - a[1]) / (b[1] - a[1])); } c.sort((a, b) => a - b); for (let i = 0; i + 1 < c.length; i += 2) lab.fill(-1, y * nx + Math.ceil((c[i] - x0) / px - .5), y * nx + Math.ceil((c[i + 1] - x0) / px - .5)); }
+  // bins of about w along all paths
+  const bins = [], P = paths.map(p => { const q = [p[0]]; for (let i = 1; i < p.length; i++) { const n = Math.max(1, Math.ceil(hyp(p[i - 1], p[i]) / (2 * w))); for (let k = 1; k <= n; k++) q.push(mix(p[i - 1], p[i], k / n)); } return q; }), segs = [];
+  P.forEach((p, pi) => { let b = -1, acc = Infinity; for (let i = 1; i < p.length; i++) { if (acc >= w) { bins.push({ l: 0, a: 0, pi }); b = bins.length - 1; acc = 0; } const l = hyp(p[i - 1], p[i]); acc += l; bins[b].l += l; segs.push([p[i - 1], p[i], b]); } });
+  const R = w / 2, A = px * px;
+  for (const [a, b, id] of segs) { const L = hyp(a, b) || 1e-9, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    for (let y = Math.max(0, Math.ceil((Math.min(a[1], b[1]) - R - y0) / px - .5)); y < ny; y++) { const Y = y0 + (y + .5) * px; if (Y > Math.max(a[1], b[1]) + R) break;
+      for (let x = Math.max(0, Math.ceil((Math.min(a[0], b[0]) - R - x0) / px - .5)); x < nx; x++) { const X = x0 + (x + .5) * px; if (X > Math.max(a[0], b[0]) + R) break; const i = y * nx + x, v = lab[i]; if (v === -2) continue; const s = (X - a[0]) * ux + (Y - a[1]) * uy, t = Math.max(0, Math.min(L, s)), dx = X - a[0] - ux * t, dy = Y - a[1] - uy * t; if (dx * dx + dy * dy > R * R) continue; if (v < 0) lab[i] = id; else if (Math.abs(v - id) > 1 && s >= 0 && s <= L) bins[id].a -= A; } } }
+  let q = []; for (let i = 0; i < lab.length; i++) if (lab[i] === -1) q.push(i);   // open spots, filled from their edges
+  while (q.length) { const set = [], rest = []; for (const i of q) { const v = Math.max(lab[i - 1], lab[i + 1], lab[i - nx], lab[i + nx]); if (v >= 0) set.push(i, v); else rest.push(i); } if (!set.length) break; for (let k = 0; k < set.length; k += 2) { lab[set[k]] = set[k + 1]; bins[set[k + 1]].a += A; } q = rest; }
+  const ex = bins.map((b, i) => { let a = 0, l = 0; for (const [d, f] of [[-1, .5], [0, 1], [1, .5]]) { const c = bins[i + d]; if (c && c.pi === b.pi) { a += c.a * f; l += c.l * f; } } return Math.max(-.55 * w, Math.min(.8 * w, a / Math.max(l, .3 * w))); });
+  let si = 0; return P.map(p => { const o = [[p[0][0], p[0][1], w]]; for (let i = 1; i < p.length; i++) o.push([p[i][0], p[i][1], w + ex[segs[si++][2]]]); o[0][2] = o[1] ? o[1][2] : w; return o; });
+}
+// Start spots from the top down: the same place as long as it stays inside the part, so that layers join without travel
+function lineInfo(layers, o) {
+  const w = o.width, info = Array(layers.length); let up = [];
+  for (let li = layers.length - 1; li >= 0; li--) {
+    const here = info[li] = layers[li].map(e => { const rings = [toF(e.o), ...e.h.map(toF)], P = pole(rings[0], rings.slice(1)); let d = P.d; if (rings.length > 1) { const m = pole(rings[0]).c, k = rings.findIndex((r, i) => i && inRing(m, r)); if (k > 0) d = Math.min(d, Math.min(...rings[k].map(p => ringDist(p, rings[0]))) / 2); } return { d, c: P.c, s: P.c, n: 1, rings }; });
+    for (const h of here) {
+      const reg = new Region(h.rings); let b = null;
+      for (const u of up) { const ins = reg.has(u.s), d = Math.min(...h.rings.map(r => ringDist(u.s, r))), off = ins ? 0 : d; if (off < 3 * w && (!b || u.n > b.u.n)) b = { u, ins, d }; }
+      if (b) { h.n = b.u.n + 1; h.s = b.u.s; if (!b.ins || b.d < .5 * w) { let q = null; for (const r of h.rings) { const l = new Loop(r, 0), f = l.find(b.u.s); if (!q || f.d < q.d) q = { d: f.d, p: l.at(f.s) }; } const v = [h.c[0] - q.p[0], h.c[1] - q.p[1]], n = Math.hypot(...v) || 1, k = Math.min(1, w / n), t = [q.p[0] + v[0] * k, q.p[1] + v[1] * k]; h.s = reg.has(t) ? t : q.p; } }
+    }
+    up = here;
+  }
+  return info.map((L, li) => L.map((h, i) => ({ d: Math.round(h.d * 100) / 100, s: h.s.map(v => Math.round(v * 100) / 100) })));
+}
+function planLine(isls, infos, o, variant, odd) {
+  const idx = isls.map((_, i) => i).sort((a, b) => infos[a].s[0] - infos[b].s[0] || infos[a].s[1] - infos[b].s[1]); if (odd) idx.reverse();
+  return idx.flatMap(i => lineIsland(isls[i], infos[i], o, variant)).filter(p => p.length > 1).map(p => ({ p: p.map(q => [...q, 1]) }));
+}
 
 // ---------- vase mode ----------
 // Above the solid bottom the wall is one line that climbs without a break. Over each turn the path moves from the
@@ -384,6 +486,7 @@ export function gcode(layers, o, name) {
     const base = li ? o.speed : Math.min(o.speed, o.firstSpeed);
     const speeds = L.runs.map((r, ri) => { const v = []; for (let i = 5; i < r.length; i += 5) { const l = Math.hypot(r[i] - r[i - 5], r[i + 1] - r[i - 4]); let s = r[i + 4] ? Math.min(o.airSpeed, base) : base; if (li && s === base && L.edge && L.edge[ri][i / 5]) s = Math.min(s, o.outerSpeed); v.push(l, s); tt += l / s; total += l; if (r[i + 4]) { airLen += l; if (!r[i + 3]) lonely += l; } } return v; });
     if (lonely > .5 && !L.z) { st.airLayers.push(li); st.air += lonely; }
+    if (o.line && airLen > .2 * total) (st.over ||= []).push(li);
     out.push(`;LAYER:${li}`, `;Z:${z.toFixed(2)}`, `;HEIGHT:${LH}`); if (li === 1 && o.temp !== o.firstTemp) out.push(`M104 S${o.temp}`);
     setFan(li === 0 ? 0 : L.z ? (airLen > .05 * total || tt < o.minLayer ? o.fanMax : o.fan) : airLen > .05 * total || tt < o.minLayer ? o.fanMax : o.fan);
     const f = tt < o.minLayer ? Math.max(tt / o.minLayer, Math.min(1, 6 / base)) : 1;
@@ -403,8 +506,12 @@ export function gcode(layers, o, name) {
     }
     L.runs.forEach((r, ri) => {
       const p = [r[0], r[1]], d = pos ? hyp(p, pos) : 99, far = d > 3;
+      if (o.line && !ret && d < 3.2 * o.width) { // straight on into the next layer
+        const e = d * o.width * LH * o.flow / FA; out.push(d > .02 ? `G1 ${xy(...p)} Z${z.toFixed(2)} E${e.toFixed(5)} F${Math.round(Math.max(5, base * f) * 60)}` : `G1 Z${z.toFixed(2)} F600`, ';TYPE:Perimeter'); st.e += e;
+      } else {
+      if (st.starts && ri >= L.brim && (st.breaks ||= []).at(-1) !== li) st.breaks.push(li);
       if (!ret) out.push(`G1 E-${RET} F${RF}`); if (far) out.push(`G1 Z${(z + .3).toFixed(2)} F600`);
-      out.push(`G0 ${xy(...p)} F${TF}`, `G1 Z${z.toFixed(2)} F600`, `G1 E${RET} F${RF}`, `;TYPE:${ri < L.brim ? 'Skirt/Brim' : 'Perimeter'}`); ret = false; st.starts++; st.t += d / (o.travel * .7) + .25;
+      out.push(`G0 ${xy(...p)} F${TF}`, `G1 Z${z.toFixed(2)} F600`, `G1 E${RET} F${RF}`, `;TYPE:${ri < L.brim ? 'Skirt/Brim' : 'Perimeter'}`); ret = false; st.starts++; st.t += d / (o.travel * .7) + .25; }
       const v = speeds[ri]; let lw = 0;
       for (let i = 5, k = 0; i < r.length; i += 5, k += 2) {
         const l = v[k]; if (l < 1e-4) continue; const s = Math.max(Math.min(6, v[k + 1]), v[k + 1] * f), e = l * r[i + 2] * LH * o.flow / FA; st.t += l / s; st.e += e;
@@ -414,10 +521,10 @@ export function gcode(layers, o, name) {
       pos = [r[r.length - 5], r[r.length - 4]];
     });
     const wait = o.minLayer - tt / f;
-    if (wait > .5 && li < n - 1) { out.push(`G1 E-${RET} F${RF}`, `G1 Z${(z + .6).toFixed(2)} F600`); ret = true; const px = Math.min(o.bed[0] - 5, Math.max(...L.runs.map(r => Math.max(r[0], r[r.length >> 1]))) + o.dx + 25) - o.dx; pos = [px, pos[1]]; out.push(`G0 ${xy(...pos)} F${TF}`, `G4 P${Math.round(wait * 1000)}`); st.t += wait; }
+    if (wait > .5 && li < n - 1 && !o.line) { out.push(`G1 E-${RET} F${RF}`, `G1 Z${(z + .6).toFixed(2)} F600`); ret = true; const px = Math.min(o.bed[0] - 5, Math.max(...L.runs.map(r => Math.max(r[0], r[r.length >> 1]))) + o.dx + 25) - o.dx; pos = [px, pos[1]]; out.push(`G0 ${xy(...pos)} F${TF}`, `G4 P${Math.round(wait * 1000)}`); st.t += wait; }
   });
   const pu = P.purge, pl = Math.hypot(pu[2] - pu[0], pu[3] - pu[1]), pe = pl * .5 * .28 / FA, top = n * LH; st.t = st.t * 1.08 + 15; st.e += pe;
-  const head = [';FLAVOR:Marlin', `;TIME:${Math.round(st.t)}`, `;Filament used: ${(st.e / 1000).toFixed(3)}m`, `;Layer height: ${LH}`, `;MESH:${name}`, `; SpiralSlicer, ${P.name}, line width ${o.width}, ${o.vase ? `vase mode, detail ${o.detail} mm, ${o.bottom} solid bottom layers` : `pattern ${o.pattern}, solid, printed from the middle outwards`}`,
+  const head = [';FLAVOR:Marlin', `;TIME:${Math.round(st.t)}`, `;Filament used: ${(st.e / 1000).toFixed(3)}m`, `;Layer height: ${LH}`, `;MESH:${name}`, `; SpiralSlicer, ${P.name}, line width ${o.width}, ${o.vase ? `vase mode, detail ${o.detail} mm, ${o.bottom} solid bottom layers` : `${o.line ? `one line, detail ${o.detail} mm` : `pattern ${o.pattern}`}, solid, printed from the middle outwards`}`,
     `M140 S${o.bedTemp}`, 'M104 S150', 'G90', 'M83', 'M220 S100', 'M221 S100', ...(P.la ? [`M900 K${P.la.toFixed(2)}`] : []), 'G28', `M190 S${o.bedTemp}`, `M109 S${o.firstTemp}`, 'M107', 'G1 Z2 F600', `G0 X${pu[0]} Y${pu[1]} F6000`, 'G1 Z0.28 F600', ';WIDTH:0.5', `G1 X${pu[2]} Y${pu[3]} E${pe.toFixed(4)} F1200`, `G1 E-${RET} F${RF}`, 'G1 Z1.2 F600', `;LAYER_COUNT:${n}`];
   const tail = [`G1 E-${RET} F${RF}`, `G1 Z${Math.min(o.bed[2], top + 20).toFixed(1)} F600`, `G0 X${P.park[0]} Y${P.park[1]} F3000`, 'M107', 'M104 S0', 'M140 S0', 'M84 X Y E'];
   return { text: head.concat(out, tail).join('\n') + '\n', stats: st };
@@ -431,7 +538,7 @@ export function edges(runs, isls, w) {
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = e => {
   const d = e.data;
   try {
-    if (d.cmd === 'prep') { const r = sections(d.soup, d.zs, p => self.postMessage({ id: d.id, progress: p * .7 })), info = analyse(r.layers, d.o); self.postMessage({ id: d.id, layers: r.layers, open: r.open, info, vase: d.o.vase ? vase(r.layers, d.o, Math.min(d.o.bottom, r.layers.length)) : null }); }
+    if (d.cmd === 'prep') { const r = sections(d.soup, d.zs, p => self.postMessage({ id: d.id, progress: p * .7 })); if (d.o.line) r.layers = smooth(r.layers, d.o.detail); const info = analyse(r.layers, d.o); self.postMessage({ id: d.id, layers: r.layers, open: r.open, info, vase: d.o.vase ? vase(r.layers, d.o, Math.min(d.o.bottom, r.layers.length)) : null }); }
     else if (d.cmd === 'job') { const r = runJob(d.job, d.o); let ed = null, er = null; for (const x of r) { if (er !== x.runs) { ed = edges(x.runs, d.job.isls, d.o.width); er = x.runs; } x.edge = ed; } self.postMessage({ id: d.id, res: r }); }
   } catch (x) { self.postMessage({ id: d.id, error: x.message + '\n' + x.stack }); }
 };
