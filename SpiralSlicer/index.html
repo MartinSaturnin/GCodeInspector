@@ -33,9 +33,15 @@ button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;f
 <div class="card"><h2>Model</h2><div class="g"><label for="scale">Scale</label><span class="num"><input id="scale" type="number" min="1" step="any" value="100"><span>%</span></span></div>
 <div class="row"><span class="muted">Turn 90°</span><button data-rot="0">X</button><button data-rot="1">Y</button><button data-rot="2">Z</button></div><div class="note" id="modelNote">Load a model.</div></div>
 <div class="card"><h2>Spiral</h2><div class="g">
-<label for="pattern">Pattern</label><select id="pattern"><option value="auto">Auto</option><option value="arch">Archimedean spiral</option><option value="contour">Follow shape</option></select>
-<label for="width">Line width</label><span class="num"><input id="width" type="number" step="0.01" min="0.2" max="1.2"><span>mm</span></span>
-<label for="layer">Layer height</label><span class="num"><input id="layer" type="number" step="0.02" min="0.05" max="0.6"><span>mm</span></span></div>
+<label for="pattern">Pattern</label><select id="pattern"><option value="auto">Auto</option><option value="arch">Archimedean spiral</option><option value="contour">Follow shape</option><option value="vase">Vase mode</option></select>
+<label for="width" class="solid">Line width</label><span class="num solid"><input id="width" type="number" step="0.01" min="0.2" max="1.2"><span>mm</span></span>
+<label for="layer" class="solid">Layer height</label><span class="num solid"><input id="layer" type="number" step="0.02" min="0.05" max="0.6"><span>mm</span></span>
+<label for="vLayer" class="vase">Layer height</label><span class="num vase"><input id="vLayer" type="number" step="0.05" min="0.05" max="0.8"><span>mm</span></span>
+<label for="vWidth" class="vase" title="Also the wall thickness. At least 1.2 × the layer height">Line width = wall</label><span class="num vase"><input id="vWidth" type="number" step="0.05" min="0.2" max="1.6"><span>mm</span></span>
+<label for="vFlow" class="vase">Flow</label><span class="num vase"><input id="vFlow" type="number" step="1" min="50" max="200"><span>%</span></span>
+<label for="vDetail" class="vase" title="Bumps and slots of the outline smaller than this are smoothed out. 0 keeps everything">Smallest detail</label><span class="num vase"><input id="vDetail" type="number" step="0.1" min="0" max="20"><span>mm</span></span>
+<label for="vSpeed" class="vase">Speed</label><span class="num vase"><input id="vSpeed" type="number" step="1" min="5" max="150"><span>mm/s</span></span>
+<label for="vBottom" class="vase" title="Solid layers under the wall. 0 leaves the bottom open">Bottom layers</label><span class="num vase"><input id="vBottom" type="number" step="1" min="0" max="50"><span>×</span></span></div>
 <div class="note" id="patNote"></div>
 <details><summary>Spiral centre, outline, brim</summary><div class="g">
 <label for="cmode">Spiral centre</label><select id="cmode"><option value="auto">Auto</option><option value="man">Set X, Y</option></select>
@@ -48,7 +54,7 @@ button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;f
 <label for="temp">Nozzle</label><span class="num"><input id="temp" type="number" min="150" max="300"><span>°C</span></span>
 <label for="bedTemp">Bed</label><span class="num"><input id="bedTemp" type="number" min="0" max="120"><span>°C</span></span></div>
 <details><summary>Speed, cooling, retraction</summary><div class="g">
-<label for="speed">Speed</label><span class="num"><input id="speed" type="number" min="5" max="200"><span>mm/s</span></span>
+<label for="speed" class="solid">Speed</label><span class="num solid"><input id="speed" type="number" min="5" max="200"><span>mm/s</span></span>
 <label for="outerSpeed">Outline</label><span class="num"><input id="outerSpeed" type="number" min="5" max="200"><span>mm/s</span></span>
 <label for="firstSpeed">First layer</label><span class="num"><input id="firstSpeed" type="number" min="5" max="100"><span>mm/s</span></span>
 <label for="airSpeed">Overhangs</label><span class="num"><input id="airSpeed" type="number" min="3" max="100"><span>mm/s</span></span>
@@ -57,7 +63,7 @@ button.wide{width:100%;margin-top:10px;background:#2b4a7a;border-color:#4d74b0;f
 <label for="fanMax">Fan, overhangs and small layers</label><span class="num"><input id="fanMax" type="number" min="0" max="100"><span>%</span></span>
 <label for="retract">Retraction</label><span class="num"><input id="retract" type="number" min="0" max="10" step="0.1"><span>mm</span></span>
 <label for="retractSpeed">Retraction speed</label><span class="num"><input id="retractSpeed" type="number" min="5" max="100"><span>mm/s</span></span>
-<label for="flow">Flow</label><span class="num"><input id="flow" type="number" min="50" max="150"><span>%</span></span></div></details>
+<label for="flow" class="solid">Flow</label><span class="num solid"><input id="flow" type="number" min="50" max="150"><span>%</span></span></div></details>
 <div class="note">Changing the printer loads its PLA values.</div></div>
 <div class="card"><h2>G-code</h2><div id="res"></div><div id="warns"></div>
 <button class="wide" id="slice" disabled>Slice</button><button class="wide" id="dl" disabled>⬇ Download G-code</button><button class="wide" id="insp" disabled>Open in G-code Inspector</button></div>
@@ -72,17 +78,17 @@ const PRINTERS = {
   ender: { name: 'Ender-3 Pro (direct)', bed: [220, 220, 250], purge: [3, 20, 3, 120], park: [110, 200], def: { temp: 210, bedTemp: 60, retract: 1, retractSpeed: 35, outerSpeed: 25 } },
   chiron: { name: 'Chiron (BIQU H2)', bed: [400, 400, 450], purge: [140, 60, 260, 60], park: [5, 380], la: .1, def: { temp: 190, bedTemp: 60, retract: .6, retractSpeed: 25, outerSpeed: 20 } }
 };
-const BASE = { printer: 'ender', pattern: 'auto', width: .45, layer: .2, cmode: 'auto', cx: 0, cy: 0, walls: 1, brim: 0, speed: 40, firstSpeed: 20, airSpeed: 10, minLayer: 10, fan: 40, fanMax: 100, flow: 100, ...PRINTERS.ender.def };
+const BASE = { printer: 'ender', pattern: 'auto', width: .45, layer: .2, cmode: 'auto', cx: 0, cy: 0, walls: 1, brim: 0, vLayer: .4, vWidth: .6, vFlow: 100, vDetail: .1, vSpeed: 25, vBottom: 3, speed: 40, firstSpeed: 20, airSpeed: 10, minLayer: 10, fan: 40, fanMax: 100, flow: 100, ...PRINTERS.ender.def };
 const KEYS = Object.keys(BASE);
-const NOTE = { auto: 'Compact sections (shafts, threads) get the Archimedean spiral, long ones (levers) follow the shape. Chosen for every layer.', arch: 'One spiral around the centre of each section. Where the outline cuts it, an outline wall closes it last.', contour: 'Lines follow the outline, from the middle line of the part outwards. Rings around holes come first.' };
+const NOTE = { auto: 'Compact sections (shafts, threads) get the Archimedean spiral, long ones (levers) follow the shape. Chosen for every layer.', arch: 'One spiral around the centre of each section. Where the outline cuts it, an outline wall closes it last.', contour: 'Lines follow the outline, from the middle line of the part outwards. Rings around holes come first.', vase: 'Solid bottom, then a hollow wall as one line that climbs without a break. Only the outer outline is used, holes are ignored and the top stays open. Where the model splits into separate parts, the line has to break.' };
 for (const [k, p] of Object.entries(PRINTERS)) $('printer').add(new Option(p.name, k));
 let cfg = { ...BASE }; try { cfg = { ...BASE, ...JSON.parse(localStorage.getItem('spiralslicer') || '{}') }; } catch (e) { } if (!PRINTERS[cfg.printer]) cfg.printer = 'ender'; cfg.cmode = 'auto';
 const M = { name: '', src: null, soup: null, size: [0, 0, 0], layers: null, sec: null, g: null };
-function showCfg() { for (const k of KEYS) if (document.activeElement !== $(k) || $(k).tagName === 'SELECT') $(k).value = cfg[k]; $('patNote').textContent = NOTE[cfg.pattern]; document.querySelectorAll('.cxy').forEach(e => e.hidden = cfg.cmode !== 'man'); try { localStorage.setItem('spiralslicer', JSON.stringify(cfg)); } catch (e) { } }
+function showCfg() { for (const k of KEYS) if (document.activeElement !== $(k) || $(k).tagName === 'SELECT') $(k).value = cfg[k]; $('patNote').textContent = NOTE[cfg.pattern]; document.querySelectorAll('.vase').forEach(e => e.hidden = cfg.pattern !== 'vase'); document.querySelectorAll('.solid').forEach(e => e.hidden = cfg.pattern === 'vase'); document.querySelectorAll('.cxy').forEach(e => e.hidden = cfg.cmode !== 'man'); try { localStorage.setItem('spiralslicer', JSON.stringify(cfg)); } catch (e) { } }
 for (const k of KEYS) $(k).addEventListener('change', () => {
   const el = $(k);
   if (el.tagName === 'SELECT') { cfg[k] = el.value; if (k === 'printer') Object.assign(cfg, PRINTERS[cfg.printer].def); if (k === 'cmode') { cfg.cx = +(M.size[0] / 2).toFixed(2); cfg.cy = +(M.size[1] / 2).toFixed(2); } }
-  else { let v = parseFloat(el.value); if (!isFinite(v)) v = BASE[k]; if (el.min !== '') v = Math.max(+el.min, v); if (el.max !== '') v = Math.min(+el.max, v); if (k === 'walls') v = Math.round(v); cfg[k] = v; el.value = v; }
+  else { let v = parseFloat(el.value); if (!isFinite(v)) v = BASE[k]; if (el.min !== '') v = Math.max(+el.min, v); if (el.max !== '') v = Math.min(+el.max, v); if (k === 'walls' || k === 'vBottom') v = Math.round(v); cfg[k] = v; el.value = v; }
   showCfg(); if (k === 'printer') drawBed(); stale();
 });
 
@@ -119,7 +125,7 @@ function paint2() {
   let total = 0, l = 0; const lens = []; if (L) for (const r of L.runs) for (let i = 5; i < r.length; i += 5) { const d = Math.hypot(r[i] - r[i - 5], r[i + 1] - r[i - 4]); lens.push(d); total += d; }
   const stop = total * $('sP').value / 1000, starts = []; let k = 0, tip = null; x.lineCap = x.lineJoin = 'round';
   if (L) out: for (const r of L.runs) {
-    if (l >= stop) break; starts.push([r[0], r[1]]); let a = [r[0], r[1]], cur = null; const flush = () => { if (cur) x.stroke(); cur = null; };
+    if (l >= stop) break; if (!L.cont?.[L.runs.indexOf(r)]) starts.push([r[0], r[1]]); let a = [r[0], r[1]], cur = null; const flush = () => { if (cur) x.stroke(); cur = null; };
     for (let i = 5; i < r.length; i += 5, k++) {
       const c = Math.min(NC - 1, Math.floor(l / total * NC)), w = Math.round(r[i + 2] * 50) / 50, key = c + '_' + w; let b = [r[i], r[i + 1]], end = false;
       if (l + lens[k] > stop) { const t = (stop - l) / lens[k]; b = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; end = true; }
@@ -129,7 +135,7 @@ function paint2() {
   outline(); x.strokeStyle = '#cfd8e6'; x.lineWidth = 1 / V.s; x.stroke();
   x.fillStyle = '#ff4d4d'; for (const p of starts) { x.beginPath(); x.arc(...p, Math.min(4 * devicePixelRatio / V.s, .35), 0, 7); x.fill(); }
   if (tip && stop < total) { x.strokeStyle = '#fff'; x.lineWidth = 1.5 / V.s; x.beginPath(); x.arc(...tip, .5, 0, 7); x.stroke(); }
-  $('oL').textContent = `${li + 1} / ${M.layers.length}  ${((li + 1) * M.o.layer).toFixed(2)} mm`; $('oP').textContent = Math.round($('sP').value / 10) + ' %'; $('info').textContent = L ? `${starts.length} start${starts.length === 1 ? '' : 's'}, ${(total / 1000).toFixed(2)} m of lines` : 'Empty layer';
+  $('oL').textContent = `${li + 1} / ${M.layers.length}  ${((li + 1) * M.o.layer).toFixed(2)} mm`; $('oP').textContent = Math.round($('sP').value / 10) + ' %'; $('info').textContent = L ? L.z && !starts.length ? `Wall goes on from the layer below, ${(total / 1000).toFixed(2)} m of lines` : `${starts.length} start${starts.length === 1 ? '' : 's'}, ${(total / 1000).toFixed(2)} m of lines` : 'Empty layer';
 }
 $('sL').oninput = $('sP').oninput = draw2;
 c2.addEventListener('wheel', e => { e.preventDefault(); const r = c2.getBoundingClientRect(), k = c2.width / r.width; zoom((e.clientX - r.left) * k, (e.clientY - r.top) * k, Math.exp(-e.deltaY * .0015)); }, { passive: false });
@@ -172,6 +178,11 @@ $('drop').onclick = () => $('file').click(); $('drop').onkeydown = e => (e.key =
 for (const el of [$('drop'), $('view')]) { el.addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); }); el.addEventListener('dragleave', () => $('drop').classList.remove('over')); el.addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); openFile(e.dataTransfer.files[0]); }); }
 // Demo: lever with a hole and a threaded shaft
 $('demo').onclick = () => {
+  if (cfg.pattern === 'vase') { // twisted fluted vase
+    const o = [], N = 180, K = 120, H = 90, P = (i, k) => { const t = k / K, a = i / N * 2 * Math.PI, r = 24 + 8 * Math.sin(t * 4.4 + .3) + 1.6 * Math.cos(9 * (a - t * 1.6)); return [r * Math.cos(a), r * Math.sin(a), H * t]; };
+    for (let i = 0; i < N; i++) { for (let k = 0; k < K; k++) { const a = P(i, k), b = P(i + 1, k), c = P(i + 1, k + 1), d = P(i, k + 1); o.push(...a, ...b, ...c, ...a, ...c, ...d); } o.push(0, 0, 0, ...P(i + 1, 0), ...P(i, 0), 0, 0, H, ...P(i, K), ...P(i + 1, K)); }
+    setModel(new Float32Array(o), 'demo_vase.stl'); return;
+  }
   const o = [], T = (a, b, c) => o.push(...a, ...b, ...c), quad = (a, b, c, d) => { T(a, b, c); T(a, c, d); }, N = 96;
   const th = Math.acos((14 - 7) / 70), ring = []; for (let i = 0; i <= N; i++) { const a = th + (2 * Math.PI - 2 * th) * i / N; ring.push([14 * Math.cos(a), 14 * Math.sin(a)]); } for (let i = 0; i <= N / 2; i++) { const a = -th + 2 * th * i / (N / 2); ring.push([70 + 7 * Math.cos(a), 7 * Math.sin(a)]); }
   const hole = ring.map((p, i) => { const a = i <= N ? th + (2 * Math.PI - 2 * th) * i / N : -th + 2 * th * (i - N - 1) / (N / 2); return [9 * Math.cos(a), 9 * Math.sin(a)]; }), n = ring.length, H = 5, at = (p, z) => [p[0], p[1], z];
@@ -185,7 +196,7 @@ $('demo').onclick = () => {
 let pool = [], run = 0;
 function stopWorkers() { pool.forEach(w => w.terminate()); pool = []; }
 const ask = (w, m, prog) => new Promise((ok, no) => { w.onmessage = e => { if (e.data.progress != null) prog?.(e.data.progress); else if (e.data.error) no(new Error(e.data.error.split('\n')[0])); else ok(e.data); }; w.onerror = e => no(new Error(e.message || 'worker failed')); w.postMessage(m); });
-function options() { const P = PRINTERS[cfg.printer]; return { ...cfg, center: cfg.cmode === 'man' ? [cfg.cx, cfg.cy] : null, printer: P, bed: P.bed, travel: 120, firstTemp: cfg.temp, flow: cfg.flow / 100, dx: P.bed[0] / 2 - M.size[0] / 2, dy: P.bed[1] / 2 - M.size[1] / 2 }; }
+function options() { const P = PRINTERS[cfg.printer]; const vs = cfg.pattern === 'vase' ? { vase: true, pattern: 'auto', layer: cfg.vLayer, width: cfg.vWidth, detail: cfg.vDetail, bottom: cfg.vBottom, speed: cfg.vSpeed } : {}; return { ...cfg, ...vs, center: cfg.cmode === 'man' ? [cfg.cx, cfg.cy] : null, printer: P, bed: P.bed, travel: 120, firstTemp: cfg.temp, flow: (vs.vase ? cfg.vFlow : cfg.flow) / 100, dx: P.bed[0] / 2 - M.size[0] / 2, dy: P.bed[1] / 2 - M.size[1] / 2 }; }
 function stale() { run++; if (pool.length) { stopWorkers(); status('Settings changed, slice again.'); } $('busy').hidden = true; M.g = null; $('dl').disabled = $('insp').disabled = true; $('slice').textContent = 'Slice'; $('slice').disabled = !M.soup; $('res').innerHTML = ''; $('warns').innerHTML = ''; if (M.layers) $('warns').innerHTML = '<div class="note">Settings changed, slice again.</div>'; }
 $('slice').onclick = async () => {
   if (pool.length) { stale(); status('Stopped.'); return; }
@@ -196,20 +207,30 @@ $('slice').onclick = async () => {
     const prep = await ask(mine[0], { cmd: 'prep', soup: M.soup, zs: Array.from({ length: n }, (_, i) => (i + .5) * o.layer), o }, p => busy('Cutting layers… ' + Math.round(p * 100) + ' %')); if (id !== run) return;
     const jobs = makeJobs(prep.layers, prep.info, o), layers = Array(n).fill(null); let k = 0, done = 0;
     await Promise.all(mine.map(async w => { while (k < jobs.length) { const r = await ask(w, { cmd: 'job', job: jobs[k++], o }); for (const x of r.res) layers[x.li] = x; if (id === run) busy(`Laying lines… ${Math.round(++done / jobs.length * 100)} %`); } })); if (id !== run) return;
+    if (prep.vase) prep.vase.layers.forEach((x, i) => { if (x) layers[i] = x; });
     if (!layers.some(Boolean)) throw new Error('the model has no solid sections');
     stopWorkers(); busy('Writing G-code…'); await new Promise(r => setTimeout(r, 10)); if (id !== run) return;
-    M.g = gcode(layers, o, M.name); M.layers = layers; M.sec = prep.layers; M.o = o; report(prep.open, layers);
+    M.g = gcode(layers, o, M.name); M.layers = layers; M.sec = prep.layers; M.o = o; report(prep.open, layers, prep.vase?.info);
     $('sL').max = n; $('sL').value = Math.min(n, Math.max(1, Math.min(+$('sL').value > 1 ? +$('sL').value : 5, n))); $('sP').value = 1000; document.querySelector('[data-v=layers]').disabled = false; tab('layers'); fit2(); status(`Sliced ${n} layers in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
   } catch (e) { if (id === run) { stale(); status('Slicing failed: ' + e.message); } return; } finally { if (id === run) { stopWorkers(); $('busy').hidden = true; $('slice').textContent = 'Slice'; } }
 };
-function report(open, layers) {
+function report(open, layers, vi) {
   const s = M.g.stats, o = M.o, h = Math.floor(s.t / 3600), m = Math.round(s.t % 3600 / 60);
-  $('res').innerHTML = [['Time', (h ? h + ' h ' : '') + m + ' min'], ['Filament', `${(s.e / 1000).toFixed(2)} m, ${(s.e * 2.405 * .00124).toFixed(1)} g PLA`], ['Layers', layers.length], ['Starts per layer', (s.starts / layers.filter(Boolean).length).toFixed(1)]].map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
+  $('res').innerHTML = [['Time', (h ? h + ' h ' : '') + m + ' min'], ['Filament', `${(s.e / 1000).toFixed(2)} m, ${(s.e * 2.405 * .00124).toFixed(1)} g PLA`], ['Layers', layers.length], vi ? ['Wall', (s.wallStarts || 0) === 1 ? 'one unbroken line' : `${s.wallStarts || 0} separate lines`] : ['Starts per layer', (s.starts / layers.filter(Boolean).length).toFixed(1)], ['Plastic flow', `${(o.width * o.layer * o.speed * o.flow).toFixed(1)} mm³/s`]].map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
   const w = []; if (M.size[0] + 2 * o.brim > o.bed[0] || M.size[1] + 2 * o.brim > o.bed[1] || M.size[2] > o.bed[2]) w.push(`The model does not fit the bed (${o.bed.join(' × ')} mm). Do not print this file.`);
   if (s.airLayers.length) { const l = s.airLayers; w.push(`${l.length} layer${l.length > 1 ? 's' : ''} start${l.length > 1 ? '' : 's'} a line over nothing, first at ${((l[0] + 1) * o.layer).toFixed(1)} mm (${s.air.toFixed(0)} mm of lines in total). There are no supports, turn the model if you can.`); }
+  const at = a => `first at ${((a[0] + 1) * o.layer).toFixed(1)} mm`, ly = a => `${a.length} layer${a.length > 1 ? 's' : ''}`;
+  if (vi) {
+    if (vi.split.length) w.push(`${ly(vi.split)} have several separate outlines (${at(vi.split)}). They are printed as separate closed rings, so the line breaks there.`);
+    if (vi.jump.length) w.push(`On ${ly(vi.jump)} the wall steps sideways by about a line width or more (${at(vi.jump)}), so part of it has nothing below. A lower layer, a wider line or a smoother model helps.`);
+    if (vi.thin.length) w.push(`${ly(vi.thin)} are too small for this line width (${at(vi.thin)}) and are left out.`);
+    if (o.width < 1.2 * o.layer) w.push(`The line is too narrow for this layer height, set at least ${(1.2 * o.layer).toFixed(2)} mm.`);
+    if (o.layer > .32) w.push(`Layer height ${o.layer} mm is a lot for a 0.4 mm nozzle: it needs a wide line (0.6 mm or more) and good heat. 0.3 mm is safer.`);
+  }
+  if (o.width * o.layer * o.speed * o.flow > 10) w.push('Plastic flow is over 10 mm³/s, which an ordinary hotend may not melt. Lower the speed.');
   if (open) w.push(`${open} outlines did not close, the model probably has holes.`); $('warns').innerHTML = w.map(t => `<div class="note warn">${t}</div>`).join(''); $('dl').disabled = $('insp').disabled = false;
 }
-const fname = () => `${M.name}_spiral_${M.o.temp}C_${cfg.printer === 'ender' ? 'Ender3Pro' : 'Chiron'}.gcode`;
+const fname = () => `${M.name}_${M.o.vase ? 'vase' : 'spiral'}_${M.o.temp}C_${cfg.printer === 'ender' ? 'Ender3Pro' : 'Chiron'}.gcode`;
 $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([M.g.text], { type: 'text/plain' })); a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
 $('insp').onclick = async () => { const w = window.open('', '_blank'); try { const c = await caches.open('gci-handoff'); await c.put(new URL('../handoff.gcode', location.href).href, new Response(M.g.text, { headers: { 'x-name': encodeURIComponent(fname()) } })); if (w) w.location = '../#handoff'; else location.href = '../#handoff'; } catch (e) { w?.close(); status('Could not hand over the file, download it and open it in the Inspector. (' + e.message + ')'); } };
 showCfg(); drawBed(); resize(); fit3(); window.__spiral = { M, cfg, setModel };
